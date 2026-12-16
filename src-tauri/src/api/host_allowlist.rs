@@ -11,8 +11,9 @@
 // - todo `endpoints::host("<sub>")` (vira `<sub>.roblox.com`).
 // Cada host achado tem de estar em `src-tauri/network-hosts.json`, com o
 // motivo. Host novo em qualquer arquivo reprova até entrar lá. Um host com
-// `onlyIn` (a lista de terceiros de versões) só pode aparecer nesses
-// arquivos, nem em comentário (`token`).
+// `onlyIn` só pode aparecer nesses arquivos, nem em comentário
+// (`token`). Hoje nenhum host usa isso: a lista de terceiros de builds saiu em
+// 14/12/2026 e nada dela fica no app.
 #[cfg(test)]
 mod host_allowlist_tests {
     use std::collections::{BTreeMap, BTreeSet};
@@ -373,14 +374,15 @@ mod host_allowlist_tests {
         assert!(bad.is_empty(), "hosts outside the reviewed list:\n  {}", bad.join("\n  "));
     }
 
-    /// A lista de terceiros de versões só pode ser nomeada (nem em comentário)
-    /// nos arquivos do clique explícito.
+    /// Um host restrito só pode ser nomeado (nem em comentário) nos arquivos
+    /// dele; e a lista de terceiros de builds não existe mais no app.
     #[test]
     fn a_restricted_name_appears_only_in_its_files() {
         let entries = entries(&allowlist());
         let files = scanned_files();
         let restricted: Vec<&Entry> = entries.iter().filter(|e| e.only_in.is_some()).collect();
-        assert!(restricted.iter().any(|e| e.host == "weao.xyz"), "weao.xyz is marked as on-request only");
+        assert!(!entries.iter().any(|e| e.host == "weao.xyz"), "the third-party build list is gone from the app");
+        assert!(!files.iter().any(|f| f.code.to_ascii_lowercase().contains("weao")), "a third-party build list name is left in the code");
         let mut bad = Vec::new();
         for entry in restricted {
             let only = entry.only_in.as_ref().unwrap();
@@ -440,7 +442,8 @@ mod host_allowlist_tests {
     /// e a lista sem esquema é lida.
     #[test]
     fn the_scanner_catches_a_new_host_and_skips_comments_and_tests() {
-        let entries = entries(&allowlist());
+        let mut entries = entries(&allowlist());
+        entries.push(Entry { host: "restricted.fake-host.net".into(), subdomains: false, only_in: Some(vec!["src/only.ts".into()]), token: Some("restricted".into()) });
         let rust = "// https://comment.example.org/ is ignored\nconst A: &str = \"https://new-host.example.org/x\";\nconst Q: char = '\"';\nconst L: &[&str] = &[\"cdn.fake-host.net\", \".roblox.com\"];\nfn f() { let _ = r#\"wss://raw.fake-host.net\"#; let _ = format!(\"https://{}.roblox.com\", s); }\n#[cfg(test)]\nmod t { const X: &str = \"https://in-a-test.fake-host.net\"; }\n";
         let file = Scanned { rel: "src-tauri/src/x.rs".into(), lang: Lang::Rust, code: without_test_items(rust) };
         let found = found_hosts(std::slice::from_ref(&file));
@@ -453,12 +456,12 @@ mod host_allowlist_tests {
             assert!(bad.iter().any(|b| b.starts_with(host)), "{host}: {bad:?}");
         }
 
-        let ts = "// see https://docs.fake-host.net\nconst u = `https://${base}/v1`;\nconst h = 'https://ts-host.fake-host.net/a';\nconst s = \"weao.xyz\";\n";
+        let ts = "// see https://docs.fake-host.net\nconst u = `https://${base}/v1`;\nconst h = 'https://ts-host.fake-host.net/a';\nconst s = \"restricted.fake-host.net\";\n";
         let file = Scanned { rel: "src/x.ts".into(), lang: Lang::Ts, code: ts.into() };
         let found = found_hosts(std::slice::from_ref(&file));
-        assert_eq!(found.keys().cloned().collect::<Vec<_>>(), vec!["ts-host.fake-host.net".to_string(), "weao.xyz".to_string()]);
+        assert_eq!(found.keys().cloned().collect::<Vec<_>>(), vec!["restricted.fake-host.net".to_string(), "ts-host.fake-host.net".to_string()]);
         let bad = violations(&found, &entries);
-        assert!(bad.iter().any(|b| b.contains("weao.xyz may only appear in")), "{bad:?}");
+        assert!(bad.iter().any(|b| b.contains("restricted.fake-host.net may only appear in")), "{bad:?}");
         assert!(bad.iter().any(|b| b.starts_with("ts-host.fake-host.net")), "{bad:?}");
     }
 }

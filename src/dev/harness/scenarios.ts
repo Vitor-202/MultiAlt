@@ -15,6 +15,7 @@
  */
 import realPlacePages from "./fixtures/place-15101393044.json";
 import { liveMeasureFake } from "./liveMeasureFake";
+import { liveRecordingFake } from "./liveRecordingFake";
 import afkKeyCases from "../../components/afk-mode/clicks/afkKeyCases.json";
 import { checkAfkKey } from "../../components/afk-mode/clicks/afkKeyCapture";
 import {
@@ -66,6 +67,20 @@ const language = params.get("lang");
 // vídeos de divulgação sem "TestAccount1" na tela. O padrão
 // continua TestAccountN, que é o que os cenários e testes esperam.
 const demoNames = params.get("names") === "demo";
+// `&names=roblox`: nomes inventados no estilo dos que o Roblox sugere (palavras + números), para os prints do site
+// e das redes (dono, 13/12/2026: "TestAccount" parece falso). Nenhum é pessoa, youtuber ou marca.
+const robloxNames = params.get("names") === "roblox";
+/**
+ * Com `&names=roblox` (prints do site): o rosto padrão do Roblox ("bacon hair") em 7 variações de pele e camisa, como o
+ * app mostra as contas novas. São headshots 150x150 de contas de teste do dono, salvos sem nome nem id (13/12/2026).
+ */
+const BACON_HEADSHOTS = [1, 2, 3, 4, 5, 6, 7].map((n) => new URL(`./fixtures/bacon-${n}.png`, import.meta.url).href);
+
+const ROBLOX_STYLE_NAMES = [
+  "PixelRaven482", "CozyMango_77", "StormyBisc0it", "LunarPickle903", "TurboWaffle_21", "MossyKnight58",
+  "FrostyNoodle4410", "BlazeOtter_09", "QuietCactus317", "NeonSprout66", "VelvetComet_12", "RustyPenguin808",
+  "SunnyGlitch2", "MintyFalcon_350", "HazelDrift74", "CobaltBean_19",
+];
 // `&groups=<n>`: espalha as contas por n grupos ("Group 01".."Group n"), para
 // ver menus de grupo longos (relato da v3.1.0: "Move to a group" com muitos
 // grupos). Só dados — quem tem que caber na janela é a UI.
@@ -79,7 +94,9 @@ const DEMO_NAMES = [
 function account(index: number) {
   return {
     UserID: 1000 + index,
-    Username: demoNames ? (DEMO_NAMES[index - 1] ?? `SpareAlt_${index}`) : `TestAccount${index}`,
+    Username: robloxNames
+      ? (ROBLOX_STYLE_NAMES[index - 1] ?? `QuietCactus${300 + index}`)
+      : demoNames ? (DEMO_NAMES[index - 1] ?? `SpareAlt_${index}`) : `TestAccount${index}`,
     Alias: "",
     Description: "",
     Group: groupCount
@@ -476,8 +493,12 @@ const baseHandler: InvokeHandler = (cmd, args) => {
     // Auto Rejoin parado, idem (`bottingStatus.userIds`).
     case "get_botting_mode_status":
       return idleBottingStatus();
-    case "batched_get_avatar_headshots":
-      return [];
+    case "batched_get_avatar_headshots": {
+      // Com `&names=roblox` (prints do site), o rosto padrão do Roblox em vez da inicial.
+      if (!robloxNames) return [];
+      const ids = ((args?.userIds as number[]) ?? []).map(Number);
+      return ids.map((id) => ({ targetId: id, state: "Completed", imageUrl: BACON_HEADSHOTS[(id * 3) % BACON_HEADSHOTS.length] }));
+    }
     case "update_setting": {
       // Guarda de verdade (em memória): sem isso, qualquer tela que releia as
       // settings depois de gravar volta a ver o valor antigo e parece bug.
@@ -753,6 +774,13 @@ const baseHandler: InvokeHandler = (cmd, args) => {
     case "save_game_lists":
       harnessGameLists = (args?.lists as typeof harnessGameLists) ?? harnessGameLists;
       return null;
+    case "get_live_recording_status":
+    case "test_live_recording_shortcut":
+    case "arm_live_recording":
+    case "cancel_live_recording":
+    case "start_live_recording":
+    case "stop_live_recording":
+      return liveRecordingFake(cmd, args, harnessEmit)?.value ?? null;
     case "live_measure_status":
     case "live_measure_start":
     case "live_measure_cancel":
@@ -4858,6 +4886,49 @@ const SCENARIOS: Record<string, () => void> = {
    * gravação a cada 2 min 30 s; reconexão ligada, 45 s. `&recs=0` sobe com a
    * biblioteca vazia; `&overrides=0`, sem escolha por conta.
    */
+  /**
+   * Criador de contas que terminou sem ver o cookie (`?scenario=signup-possible`):
+   * o aviso de "conta possível" chega ~1 s depois da abertura, como o evento
+   * `account-not-saved` do backend, e o status do cadastro mostra a página do
+   * Roblox que não abriu (`&state=blocked`: limite de rede; `&state=blank`:
+   * página em branco). `&nofile=1` = o arquivo de resgate não pôde ser gravado.
+   */
+  "signup-possible"() {
+    const state = params.get("state") ?? "blank";
+    const lastError =
+      state === "blocked"
+        ? "Roblox is limiting new sign-ups from this network. Wait a few minutes and try again."
+        : "Roblox did not answer and the sign-up page stayed blank. Check the internet, a VPN or proxy, and try again in a few minutes.";
+    setInvokeHandler((cmd, args) => {
+      if (cmd === "get_signup_status") {
+        return {
+          active: false,
+          current: 1,
+          total: 3,
+          created: 0,
+          phase: "error",
+          identity: null,
+          lastError,
+          lastErrorKey: lastError,
+          lastErrorParams: null,
+          createdUsernames: [],
+        };
+      }
+      return baseHandler(cmd, args);
+    });
+    setTimeout(() => {
+      harnessEmit("account-not-saved", {
+        username: "Gerado_k3p9z",
+        password: "Gerada!123",
+        userId: null,
+        reason: "the sign-up was stopped before the app saw the account",
+        rescueFile: params.get("nofile") === "1" ? null : "C:\\Users\\demo\\AppData\\Roaming\\MultiAlt\\UnsavedAccounts.txt",
+        rescueError: params.get("nofile") === "1" ? "access denied" : null,
+        possible: true,
+      });
+    }, 1000);
+  },
+
   recordings() {
     settings.Afk = {
       IntervalMinutes: "2",
@@ -5288,12 +5359,6 @@ const SCENARIOS: Record<string, () => void> = {
       switch (cmd) {
         case "versions_list_installed":
           return versions;
-        case "versions_executor_list":
-          // Formato de `versions_executor_list` (lista de terceiros, só depois do clique; ideia 75).
-          return [
-            { name: "Alpha", versionHash: "version-a6be0dc9d0dd480e", upToDate: true },
-            { name: "Volt", versionHash: "version-2c6fd5e09aaf4cfa", upToDate: false },
-          ];
         case "versions_set_keep_outdated": {
           const found = versions.find((v) => `${v.channel}:${v.versionHash}` === args?.versionId);
           if (found) found.keepOutdated = Boolean(args?.keep);

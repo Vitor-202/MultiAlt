@@ -1,4 +1,4 @@
-// Cola do release-v4.yml com a release em RASCUNHO (draft). A release só fica
+// Cola da release com ela em RASCUNHO (draft). A release só fica
 // visível quando o workflow inteiro deu certo: ela nasce como rascunho, recebe
 // todos os anexos, e só no fim vira pública; os manifestos do updater são
 // escritos depois disso (generate-update-manifest.mjs).
@@ -18,10 +18,9 @@
 //   sigs-to-bottom         renomeia as assinaturas para `zz-...` (vão para o fim da lista)
 //   cleanup                tira do rascunho a cópia do MSI com versão e o latest.json do tauri-action
 //   publish                rascunho -> pública, marcada como latest, sem pré-lançamento
-//   verify                 confere (HEAD) que os anexos publicados respondem
 //
 // Entradas: GH_TOKEN (ou GITHUB_TOKEN), GITHUB_REPOSITORY, RELEASE_TAG; publish usa
-// GITHUB_SHA; verify usa APP_VERSION e PUBLISH_PORTABLE.
+// GITHUB_SHA. A conferência dos anexos publicados (`verifyPublished`) é chamada pelo `release:launch`.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -192,7 +191,7 @@ export async function discardDraft(client, tag, log = console.log) {
 }
 
 /**
- * O `discard-draft` do Release (release-v4.yml): apaga a sobra de uma execução anterior dele, mas NUNCA uma prateleira
+ * O `discard-draft` (herdado do antigo workflow único): apaga a sobra de uma execução anterior, mas NUNCA uma prateleira
  * do Preparar (a marca no texto). Com prateleira na tag, para: lançar (`release:launch`) ou descartar
  * (`release:discard`) é decisão do dono.
  */
@@ -366,13 +365,6 @@ async function main(argv) {
     case "sigs-to-bottom": return signaturesToBottom(client, tag, "release-assets/sigs");
     case "cleanup": return cleanup(client, tag);
     case "publish": return publishDraft(client, tag, process.env.GITHUB_SHA);
-    case "verify":
-      return verifyPublished(client, {
-        repository,
-        tag,
-        version: process.env.APP_VERSION,
-        publishPortable: process.env.PUBLISH_PORTABLE === "true",
-      });
     default:
       throw new Error(`Unknown command: ${command ?? "(none)"}`);
   }

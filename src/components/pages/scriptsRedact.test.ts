@@ -40,7 +40,7 @@ describe("isSecretSettingKey", () => {
 });
 
 describe("redactSecretSettings", () => {
-  it("never hands WebServer.Password or BloxGen.ApiKey to a script", () => {
+  it("never hands WebServer.Password or any ApiKey to a script", () => {
     const settings = {
       WebServer: {
         Enabled: "true",
@@ -49,7 +49,7 @@ describe("redactSecretSettings", () => {
         EveryRequestRequiresPassword: "true",
         AllowGetCookie: "false",
       },
-      BloxGen: {
+      Service: {
         ApiKey: "sk-live-secret",
         AutoCookieRefresh: "true",
       },
@@ -58,7 +58,7 @@ describe("redactSecretSettings", () => {
     const out = redactSecretSettings(settings);
 
     expect(out.WebServer).not.toHaveProperty("Password");
-    expect(out.BloxGen).not.toHaveProperty("ApiKey");
+    expect(out.Service).not.toHaveProperty("ApiKey");
     expect(JSON.stringify(out)).not.toContain("hunter2");
     expect(JSON.stringify(out)).not.toContain("sk-live-secret");
   });

@@ -68,7 +68,7 @@ export const FAST_FLAG_PRESET_CARDS: readonly FastFlagPresetCard[] = [
     id: "nuke",
     name: "Nuke rendering",
     description:
-      "Everything as low as Roblox allows: lowest textures and quality, no anti-aliasing, no grass, simplest models, frozen lighting and a gray sky. The game looks bad and runs as light as it gets. Best for alts nobody is looking at.",
+      "Everything as low as Roblox allows: lowest textures and quality, no anti-aliasing, no grass, simplest models, frozen lighting and a gray sky. The game looks bad and runs as light as it gets. Best for extra accounts you are not watching.",
   },
   {
     id: "fps",

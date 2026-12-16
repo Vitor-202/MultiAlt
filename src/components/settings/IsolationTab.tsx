@@ -14,7 +14,6 @@ import {
   SettingsChoice,
   SettingsChoices,
   SettingsDisclosure,
-  SettingsLink,
   SettingsLinkButton,
   SettingsNote,
   SettingsOutput,
@@ -30,9 +29,8 @@ import { SettingsGroup } from "./SettingsGroup";
  *
  * Decisões da reescrita B03: abrir a aba não grava nada (D1 — um Light/Medium
  * antigo fica como está e é dito na tela, em vez de virar Full sozinho), o Full
- * diz que limpa Bloxstrap/Fishstrap/Voidstrap (D7), os créditos dizem
- * "inspired by" (D13) e a troca do MachineGuid avisa que outros programas
- * podem sentir (D15).
+ * diz que limpa Bloxstrap/Fishstrap/Voidstrap (D7) e a troca do MachineGuid
+ * avisa que outros programas podem sentir (D15).
  */
 
 interface NetworkAdapter {
@@ -159,11 +157,11 @@ export function IsolationTab({ s }: { s: UseSettingsReturn }) {
     <SettingsPane>
       <SettingsCallout tone="amber">
         {t(
-          "Roblox has expanded what it checks before it bans. Your IP and some device-level signals can link accounts together, and its Ban API can flag suspected alts. If you're doing something that could get an account banned, a reputable VPN helps stop your IP from tying your accounts to each other. Full isolation rotates local hardware IDs for an extra layer. Hardware bans are rare and Roblox has not confirmed them, so treat this as a precaution, not a guarantee."
+          "Isolation keeps each account's Roblox data and this PC's identifiers separate. Full clears Roblox's local data before each launch, and the identifiers below can be changed and restored from a backup. It only changes data on your PC."
         )}
       </SettingsCallout>
 
-      <SettingsGroup id="isolation-mode" title={t("Isolation")} description={t("Off leaves Roblox untouched. Full clears local Roblox traces before each launch to break ban-linking, which may force a Roblox reinstall.")}>
+      <SettingsGroup id="isolation-mode" title={t("Isolation")} description={t("Off leaves Roblox untouched. Full clears local Roblox data before each launch so each account starts clean, which may force a Roblox reinstall.")}>
       <SettingsChoices label={t("Isolation")}>
         <SettingsChoice
           checked={choice === "Off"}
@@ -176,7 +174,7 @@ export function IsolationTab({ s }: { s: UseSettingsReturn }) {
           onSelect={() => void s.set(ISOLATION, "Mode", "Full")}
           title={t("Full")}
           description={t(
-            "Wipe all local Roblox traces before each launch, including the logs, downloads and versions of Bloxstrap, Fishstrap and Voidstrap"
+            "Clear Roblox's cache, logs and downloads before each launch, including those of Bloxstrap, Fishstrap and Voidstrap"
           )}
         />
       </SettingsChoices>
@@ -210,31 +208,31 @@ export function IsolationTab({ s }: { s: UseSettingsReturn }) {
       />
 
       </SettingsGroup>
-      <SettingsGroup id="isolation-hardware" title={t("Hardware Identifiers")} description={t("Rotate machine identifiers separately from cleanup. The originals are backed up so you can restore them later.")}>
+      <SettingsGroup id="isolation-hardware" title={t("Hardware Identifiers")} description={t("Change this PC's hardware identifiers, separately from cleanup. The originals are backed up so you can restore them at any time.")}>
       <Toggle
         label={
           <>
-            {"Rotate MachineGuid"}
+            {"Change MachineGuid"}
             <SettingsChip inline>{"Requires UAC"}</SettingsChip>
           </>
         }
-        description="Gives Windows a new MachineGuid (HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid) before a launch, so the account does not inherit this PC's previous identity. Risk: each launch can look like a new device to Roblox and raise the chance of a lock."
+        description="Gives Windows a new MachineGuid (HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid) before each launch. The original is backed up, and Restore puts it back."
         checked={spoofGuid}
         onChange={(value) => s.setBool(ISOLATION, "SpoofMachineGuid", value)}
       />
       <SettingsNote>
         {t(
-          "Other programs that use the MachineGuid (licenses, some anti-cheat and antivirus tools) may ask you to activate or sign in again. Restore puts the original back."
+          "Other programs that use the MachineGuid (licenses, some security tools) may ask you to activate or sign in again. Restore puts the original back."
         )}
       </SettingsNote>
       <Toggle
         label={
           <>
-            {"Rotate MAC address"}
+            {"Change MAC address"}
             <SettingsChip inline>{"Briefly interrupts network"}</SettingsChip>
           </>
         }
-        description="Gives the selected network adapter a new MAC address before a launch (it sets NetworkAddress and restarts the adapter), so the account does not inherit this PC's previous identity. Risk: each launch can look like a new device to Roblox and raise the chance of a lock."
+        description="Gives the selected network adapter a new MAC address before each launch (it sets NetworkAddress and restarts the adapter, so the network drops for a moment). The original is backed up, and Restore puts it back."
         checked={spoofMac}
         onChange={(value) => s.setBool(ISOLATION, "SpoofMacAddress", value)}
       />
@@ -242,8 +240,8 @@ export function IsolationTab({ s }: { s: UseSettingsReturn }) {
         label={t("Restore original network identifiers")}
         description={
           hasBackup
-            ? t("Reverts MachineGuid and MAC address to the values captured before the first spoof")
-            : t("No backups stored yet. Enable a spoof option and launch once to capture originals.")
+            ? t("Reverts MachineGuid and MAC address to the values captured before the first change")
+            : t("No backups stored yet. Turn on a device identifier option and launch once to capture originals.")
         }
         control={
           <Button
@@ -302,15 +300,6 @@ export function IsolationTab({ s }: { s: UseSettingsReturn }) {
           onChange={(value) => s.setBool(ISOLATION, "IncludeStudio", value)}
         />
 
-        <SectionLabel>Credits</SectionLabel>
-        <SettingsNote>
-          {t("Cleanup and network-identifier rotation are inspired by")}{" "}
-          <SettingsLink href="https://github.com/focat69/rblxswap">focat69/rblxswap</SettingsLink>
-        </SettingsNote>
-        <SettingsNote>
-          {t("MAC rotation technique inspired by")}{" "}
-          <SettingsLink href="https://github.com/centerepic/ByeBanAsync">centerepic/ByeBanAsync</SettingsLink>
-        </SettingsNote>
       </SettingsDisclosure>
       </SettingsGroup>
     </SettingsPane>

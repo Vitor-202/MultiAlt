@@ -280,7 +280,6 @@ describe("snapshotForPermissions", () => {
     presenceByUserId: { "1": 2 },
     launchedUserIds: [1],
     botting: { running: true },
-    generator: { running: false },
     settings: { General: { Theme: "dark" } },
   };
 
@@ -299,7 +298,6 @@ describe("snapshotForPermissions", () => {
       presenceByUserId: {},
       launchedUserIds: [],
       botting: null,
-      generator: null,
       settings: { General: { Theme: "dark" } },
     });
   });

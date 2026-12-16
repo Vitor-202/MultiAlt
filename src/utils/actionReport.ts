@@ -176,6 +176,15 @@ export function reloginWindowClosed(error: unknown): boolean {
   return /login window was closed/i.test(String(error ?? ""));
 }
 
+/**
+ * O backend não derruba a conta que está jogando sem confirmação: "Sign out of
+ * other sessions" encerra as outras sessões dela e pode desconectar o cliente
+ * aberto (`refresh_cookie`, `CLIENT_OPEN_REFRESH_ERROR`).
+ */
+export function refreshBlockedByClient(error: unknown): boolean {
+  return /has a client open/i.test(String(error ?? ""));
+}
+
 /** A conta saiu da lista no meio: aí não há o que tentar de novo. */
 export function reloginGaveUp(error: unknown): boolean {
   return /no longer in the list/i.test(String(error ?? ""));

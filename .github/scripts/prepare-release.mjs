@@ -1,5 +1,4 @@
-// Passo "Prepare version and release metadata" do release-v4.yml (rodado com
-// `bun`). Decide o número da release, grava esse número nos três arquivos que
+// Número, tag e texto inicial da release (rodado com `bun`; o workflow único release-v4.yml foi aposentado). Decide o número da release, grava esse número nos três arquivos que
 // o carregam e entrega ao workflow a tag, o título e o texto inicial da
 // release, que também vira o `notes` do manifesto do updater.
 //

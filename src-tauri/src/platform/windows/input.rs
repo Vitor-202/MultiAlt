@@ -522,6 +522,14 @@ fn click_point_with_plan(
     result
 }
 
+// ── Portas de entrada da edição PRO (teclas, câmera, roda, cursor) ─────────────
+//
+// Teclas por nome de uma lista fechada, câmera (botão direito apertado + movimento
+// relativo do mouse dentro da janela) e roda. Quem chama garante que a janela está
+// em primeiro plano (o `SendInput` vai para ela) e solta tudo ao parar. Nada aqui
+// lê teclado ou botão do usuário.
+
+
 #[cfg(test)]
 mod win_input_tests {
     use super::*;

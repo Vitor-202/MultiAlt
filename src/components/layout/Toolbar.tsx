@@ -17,13 +17,11 @@ import {
   Search,
   Smartphone,
   UserPlus,
-  Wand2,
   X,
 } from "lucide-react";
 import { usePrompt } from "../../hooks/usePrompt";
 import { useEscapeStack } from "../../hooks/useEscapeStack";
 import { useAttentionCount } from "../../hooks/useAccountLiveState";
-import { ENABLE_ACCOUNT_GENERATOR } from "../../featureFlags";
 import { useStore } from "../../store";
 import { ProBadge } from "../../upgrade/ProBadge";
 import { openUpgradeDialog } from "../../upgrade/upgradeDialogState";
@@ -136,22 +134,13 @@ export function Toolbar() {
   const newAccountEntries: AddEntry[] = [
     {
       key: "create",
-      label: t("Create Accounts"),
+      label: t("Fill sign-up form"),
       icon: <UserPlus size={14} />,
       run: openCreator,
       badge: <ProBadge feature="account_creator" />,
-      hint: t("Create Roblox accounts with the sign-up form filled in for you."),
+      hint: t("The app fills in Roblox's sign-up form for you. You solve the CAPTCHA, verify the account and press Create Account."),
     },
   ];
-  if (ENABLE_ACCOUNT_GENERATOR) {
-    newAccountEntries.push({
-      key: "generator",
-      label: t("Account Generator"),
-      icon: <Wand2 size={14} />,
-      run: () => store.openGeneratorDialog("provider"),
-      hint: t("Paid — buys ready-made accounts from BloxGen (third party, API key)"),
-    });
-  }
   const versionsEntry: AddEntry = {
     key: "versions",
     label: t("Roblox Versions"),

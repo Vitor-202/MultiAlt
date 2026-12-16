@@ -39,8 +39,7 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// As chamadas do caminho de launch (auth ticket, private join/VIP, listagem de
 /// servidores) são JSON pequeno e respondem em centenas de milissegundos; 30 s é
 /// ~30x a latência típica, com folga para um endpoint degradado que ainda
-/// responde, e é o valor que `chromium/download.rs` e `commands/generators.rs`
-/// já usam. Curto demais aqui transformaria launch que funcionava em launch que
+/// responde, e é o valor que `chromium/download.rs` já usa. Curto demais aqui transformaria launch que funcionava em launch que
 /// falha — daí a folga grande.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -1466,8 +1465,10 @@ mod roblox_send_guard_tests {
             2,
             "Reaching Roblox: the normal path on purpose (it is what the check measures) and the rustls twin itself",
         ),
-        ("commands/generators.rs", 2, "the account generator service (BloxGen)"),
         ("license/client.rs", 1, "MultiAlt licence server (stays on the system TLS)"),
+        ("license/e2e_tests.rs", 1, "licence end-to-end test (ignored, private): the admin calls of the local test Worker, never a Roblox host"),
+        ("phone_remote/relay.rs", 1, "the license server (TURN credentials for the phone remote), not Roblox"),
+        ("phone_remote/push.rs", 1, "browser push services (Web Push) on a fixed list of hosts; not Roblox"),
         ("python/runs.rs", 1, "not HTTP: the Python run executor"),
         ("python/runtime.rs", 1, "portable Python download"),
     ];

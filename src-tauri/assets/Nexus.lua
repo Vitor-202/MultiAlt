@@ -1,7 +1,7 @@
 --[[
 	Nexus.lua - MultiAlt account control client.
 
-	Run this inside each Roblox client with your own script executor. It
+	Run this inside each Roblox client with a tool that can run Lua scripts. It
 	connects back to the Nexus server of MultiAlt (Nexus page > Start) over a
 	WebSocket and runs the commands sent from the app. MultiAlt itself never
 	injects anything into Roblox.
@@ -78,7 +78,7 @@ if not connectSocket then
 	if messagebox then
 		local executorName = identifyexecutor and identifyexecutor() or "UNKNOWN"
 		messagebox(
-			"Nexus encountered an error while launching!\n\nYour exploit (" .. tostring(executorName) .. ") is not supported",
+			"Nexus encountered an error while launching!\n\nYour tool (" .. tostring(executorName) .. ") is not supported",
 			"Roblox Account Manager",
 			0
 		)

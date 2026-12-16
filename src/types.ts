@@ -337,7 +337,7 @@ export function groupLabel(group: string, t: (key: string) => string): string {
  * opção de sugestão foi o bug de P0 — a pessoa escolhia "Alts" na lista, mas
  * a conta continuava marcada com "10 Alts" (ou pior, ganhava um grupo novo
  * sem o prefixo). O agrupamento é por texto literal (`store.tsx`), então
- * "bloxgen" e "BloxGen" aparecem como duas opções diferentes de propósito.
+ * "spare" e "Spare" aparecem como duas opções diferentes de propósito.
  */
 export function collectGroupNames(accounts: Account[]): string[] {
   const set = new Set<string>();
@@ -999,6 +999,12 @@ export interface UnsavedAccount {
   /** Onde o resgate foi gravado; `null` quando nem ele pôde ser gravado. */
   rescueFile: string | null;
   rescueError: string | null;
+  /**
+   * Conta possível: o cadastro terminou antes de o app ver o cookie (navegador
+   * fechado, "Parar", tempo esgotado). A conta pode existir no Roblox; o
+   * resgate leva só usuário e senha.
+   */
+  possible?: boolean;
 }
 
 /**
@@ -1035,13 +1041,18 @@ export interface SignupStatus {
   current: number;
   total: number;
   created: number;
-  /** `idle` | `opening` | `cooldown` | `filling` | `waiting-user` | `saving` | `stopping` | `done` | `error` */
+  /** `idle` | `opening` | `filling` | `waiting-user` | `saving` | `stopping` | `done` | `error` */
   phase: string;
   identity: SignupIdentity | null;
+  /** O último erro em inglês (para quem não traduz). */
   lastError: string | null;
+  /**
+   * A mesma frase como chave do catálogo + valores (como as linhas do
+   * Console): a tela traduz. Ausente/`null` = texto de fora, mostrado cru.
+   */
+  lastErrorKey?: string | null;
+  lastErrorParams?: Record<string, unknown> | null;
   createdUsernames: string[];
-  /** Na fase `cooldown` (opção de menos trava): quando o próximo formulário abre (Unix ms). */
-  nextAtMs?: number | null;
   /**
    * Um aviso do Roblox no navegador que só a pessoa pode responder (termos,
    * idade/consentimento, verificação, CAPTCHA, cookies, outro). O app nunca o

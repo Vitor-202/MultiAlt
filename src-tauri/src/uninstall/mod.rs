@@ -159,6 +159,7 @@ pub const ACCOUNT_FILES: &[&str] = &[
     "AccountData.key.tmp",
     "AccountData.key.probe",
     "AccountData.unsaved-accounts.txt",
+    "AccountData.signup-pending.jsonl",
     // Cópias em rodízio do cofre (RAM+ item B, `save_safety.rs`): cifradas, mas
     // abrem com a mesma senha/chave; "Delete my accounts" tem que levá-las.
     "AccountData.json.1",

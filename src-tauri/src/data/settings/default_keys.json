@@ -216,23 +216,9 @@
     {
       "name": "Generator",
       "rows": [
-        ["Provider", "bloxgen"],
-        ["ExtraDelaySeconds", "1"],
-        ["TargetGroup", "BloxGen"],
-        ["MaxAccounts", "0"],
-        ["MaxConsecutiveFailures", "3"],
         ["SignupUsernamePrefix", ""],
         ["SignupUsernameNumbered", "false"],
-        ["SignupUsernameNext", "1"],
-        ["SignupLowerLockRisk", "false"]
-      ]
-    },
-    {
-      "name": "BloxGen",
-      "rows": [
-        ["Endpoint", "https://core.bloxgen.net"],
-        ["ApiKey", ""],
-        ["AccountType", "alt"]
+        ["SignupUsernameNext", "1"]
       ]
     },
     {
@@ -267,8 +253,7 @@
       "rows": [
         ["PersistentProfile", "false"],
         ["StealthMode", "true"],
-        ["ManualBinaryPath", ""],
-        ["ImportLowerLockRisk", "false"]
+        ["ManualBinaryPath", ""]
       ]
     },
     {

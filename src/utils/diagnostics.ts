@@ -314,6 +314,21 @@ function diagnosticTextWithoutPaths(check: DiagnosticCheck, t: T): DiagnosticTex
       };
     case "browserRoblox.reachable":
       return { title: t("The Roblox login page loads in the browser"), detail: "" };
+    case "browserRoblox.rateLimited":
+      return {
+        title: t("Roblox is limiting this network"),
+        detail: t("Roblox answered that too many requests came from this network (often after creating many accounts). Wait a few minutes and check again."),
+      };
+    case "browserRoblox.httpError":
+      return {
+        title: t("Roblox refused the login page (HTTP {{count}})", { count }),
+        detail: t("Wait a few minutes and check again. If it keeps happening, try another network."),
+      };
+    case "browserRoblox.timeout":
+      return {
+        title: t("The Roblox login page never answered"),
+        detail: t("The page stayed blank. Use Repair below; if it still fails, check the internet, a VPN or proxy, and try again in a few minutes."),
+      };
     case "browserRoblox.unreachable":
       return {
         title: t("The Roblox login page didn't load in the browser"),

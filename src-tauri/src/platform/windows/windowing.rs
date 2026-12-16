@@ -2096,24 +2096,37 @@ fn make_borderless(hwnd: HWND, pid: u32) {
 
 /// Devolve a moldura a uma janela que a grade tirou (se ela ainda é do mesmo
 /// cliente).
-fn restore_border(hwnd: isize, pid: u32, original: u32) {
+/// `true` quando a janela foi de fato mexida (já com moldura: nada a fazer).
+fn restore_border(hwnd: isize, pid: u32, original: u32) -> bool {
     let hwnd = hwnd as HWND;
     if window_pid(hwnd) != Some(pid) {
-        return;
+        return false;
     }
     let style = unsafe { GetWindowLongW(hwnd, GWL_STYLE) } as u32;
     let framed = restored_frame_style(style, original);
     if framed != style {
         apply_frame_style(hwnd, framed);
+        return true;
     }
+    false
 }
 
-/// Devolve a moldura a todas as janelas que a grade tirou.
-pub fn release_borderless_windows() {
+/// Devolve a moldura a todas as janelas que a grade tirou. Devolve quantas
+/// foram mexidas; entre uma e outra há uma pausa curta (ao fechar o app, a
+/// mudança não chega a todos os clientes de uma vez).
+pub fn release_borderless_windows() -> usize {
     let taken: Vec<(isize, (u32, u32))> = borderless_windows().drain().collect();
+    let mut touched = 0;
     for (hwnd, (pid, original)) in taken {
-        restore_border(hwnd, pid, original);
+        let before = touched;
+        if touched > 0 && window_pid(hwnd as HWND) == Some(pid) {
+            crate::exit_release_pause();
+        }
+        if restore_border(hwnd, pid, original) {
+            touched = before + 1;
+        }
     }
+    touched
 }
 
 /// Devolve a moldura às janelas destes PIDs (botão manual sem a opção).

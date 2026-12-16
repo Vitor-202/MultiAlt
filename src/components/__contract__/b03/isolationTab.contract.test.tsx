@@ -113,8 +113,8 @@ describe("IsolationTab contract — mode", () => {
 
 describe("IsolationTab contract — switches", () => {
   it.each([
-    ["Rotate MachineGuid", "SpoofMachineGuid"],
-    ["Rotate MAC address", "SpoofMacAddress"],
+    ["Change MachineGuid", "SpoofMachineGuid"],
+    ["Change MAC address", "SpoofMacAddress"],
   ])("%s writes Isolation.%s (off by default)", async (label, key) => {
     renderTab();
     const sw = await screen.findByRole("switch", { name: new RegExp(label) });
@@ -160,10 +160,10 @@ describe("IsolationTab contract — switches", () => {
     expect(await screen.findByText(/HKLM\\SOFTWARE\\Microsoft\\Cryptography\\MachineGuid/)).toBeInTheDocument();
   });
 
-  it("says what the rotation is for and that each launch can look like a new device", async () => {
+  it("says what the change does: a new identifier before each launch, with the original backed up", async () => {
     renderTab();
-    expect(await screen.findAllByText(/does not inherit this PC's previous identity/)).toHaveLength(2);
-    expect(screen.getAllByText(/look like a new device to Roblox and raise the chance of a lock/)).toHaveLength(2);
+    expect(await screen.findAllByText(/before each launch\. The original is backed up, and Restore puts it back/)).toHaveLength(1);
+    expect(screen.getAllByText(/before each launch \(it sets NetworkAddress and restarts the adapter.*The original is backed up/)).toHaveLength(1);
   });
 });
 
@@ -239,7 +239,7 @@ describe("IsolationTab contract — restore identifiers", () => {
     renderTab();
     expect(await screen.findByRole("button", { name: "Restore original network identifiers" })).toBeDisabled();
     expect(
-      screen.getByText("No backups stored yet. Enable a spoof option and launch once to capture originals.")
+      screen.getByText("No backups stored yet. Turn on a device identifier option and launch once to capture originals.")
     ).toBeInTheDocument();
   });
 
@@ -274,18 +274,5 @@ describe("IsolationTab contract — restore identifiers", () => {
     await screen.findAllByRole("radio");
     expect(calls("isolation_save")).toEqual([]);
     expect(calls("isolation_get_status")).toEqual([]);
-  });
-});
-
-describe("IsolationTab contract — credits", () => {
-  it("credits rblxswap and ByeBanAsync behind Advanced", async () => {
-    renderTab();
-    await screen.findAllByRole("radio");
-    await userEvent.click(screen.getByRole("button", { name: "Advanced" }));
-    expect(screen.getByRole("link", { name: "focat69/rblxswap" })).toHaveAttribute("href", "https://github.com/focat69/rblxswap");
-    expect(screen.getByRole("link", { name: "centerepic/ByeBanAsync" })).toHaveAttribute(
-      "href",
-      "https://github.com/centerepic/ByeBanAsync"
-    );
   });
 });

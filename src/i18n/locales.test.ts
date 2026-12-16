@@ -171,20 +171,15 @@ const IDENTICAL_BY_DESIGN_PT = new Set<string>([
   "Graphite",
   "Ocean",
   "Sunset",
-  "Endpoint",
-  "Cooldown",
   "Status",
   "{\n  \"DFFlagTextureQualityOverrideEnabled\": true,\n  \"DFIntTextureQualityOverride\": 0\n}",
   "ABCD-EFGH",
   "alt",
   "API",
   "Beta",
-  "BLOX-XXXXXXXXXXXXXXXX",
-  "BloxGen",
   "Bubble",
   "Console",
   "DM Sans",
-  "dump",
   "Editor",
   "Fira Code",
   "IBM Plex Mono",
@@ -238,7 +233,6 @@ const IDENTICAL_BY_DESIGN_PT = new Set<string>([
   "PID {{pid}}",
   // Faixa da Live (CPU/RAM/tempo): siglas e números, iguais em quase todo idioma.
   "CPU {{cpu}} · RAM {{ram}} · {{time}}",
-  "Lua (executor)",
   "Script {{count}}",
   "Script {{name}}",
   // Overlay de execução: a palavra genérica quando o script não tem nome.
@@ -376,19 +370,14 @@ const IDENTICAL_BY_DESIGN_ES = new Set<string>([
   "Graphite",
   "Ocean",
   "Sunset",
-  "Endpoint",
-  "Cooldown",
   "Error",
   "{\n  \"DFFlagTextureQualityOverrideEnabled\": true,\n  \"DFIntTextureQualityOverride\": 0\n}",
   "ABCD-EFGH",
   "alt",
   "API",
   "Beta",
-  "BLOX-XXXXXXXXXXXXXXXX",
-  "BloxGen",
   "Bubble",
   "DM Sans",
-  "dump",
   "Editor",
   "error",
   "Fira Code",
@@ -436,7 +425,6 @@ const IDENTICAL_BY_DESIGN_ES = new Set<string>([
   "CPU {{cpu}} · RAM {{ram}} · {{time}}",
   "Auto Rejoin ({{count}})",
   "Roblox Account Manager",
-  "Lua (executor)",
   "Control",
   "Script {{count}}",
   "Script {{name}}",
@@ -669,6 +657,9 @@ const TONE_EXCEPTIONS = new Set<string>([
   // de tela de bloqueio ("Verrouillé" contém o "erro" do português).
   "Accounts and settings can't be saved. Check that the folder isn't read-only or blocked by another program, then restart MultiAlt.",
   "Locked after a while without use. Enter your password to continue; everything you started keeps running.",
+  // Notas da lista "My keys" (Settings › Updates), nunca vão a toast: o inglês só cai em "success" por conter "saved"/"started".
+  "No keys saved on this PC yet.",
+  "Your current key was activated before MultiAlt started keeping it, so it can't be shown. Activate it again to see it here.",
   // Texto de corpo e título de passo, nunca vão a toast: o inglês só cai em
   // "success" porque a frase contém "launched"/"started".
   "All {{count}} selected accounts will join the same game that this player is currently in, launched one at a time.",
@@ -691,6 +682,10 @@ const TONE_EXCEPTIONS = new Set<string>([
   // o inglês só cai em "success" por conter "saved".
   "Your accounts were not saved: {{reason}}. MultiAlt keeps trying.",
   "the saved file did not read back the same",
+  // Erro do criador de contas (linha vermelha do painel, nunca toast): o inglês
+  // só cai em "success" por conter "created".
+  "Account created but not saved: {{reason}}. The username and password are in the notice and in {{file}}.",
+  "Account created but not saved: {{reason}}. Copy the username and password from the notice now.",
   "Pick the window you recorded in and don't move or resize it before importing. Record in a window the same size as your accounts' windows (for example after Arrange in grid): clicks are saved as a position relative to the window.",
 ]);
 

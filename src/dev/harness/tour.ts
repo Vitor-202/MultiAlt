@@ -135,6 +135,11 @@ const SCRIPT_PERMISSIONS = {
 export function tourHandler(base: InvokeHandler, userIds: number[]): InvokeHandler {
   return (cmd, args) => {
     switch (cmd) {
+      // O tour é vitrine (prints do site): o relatório da conta sai todo normal, sem o "Couldn't check: 403" dos outros cenários.
+      case "check_account_report": {
+        const report = base(cmd, args) as Record<string, unknown>;
+        return { ...report, phone: { value: { present: false, verified: false }, error: null }, unreadMessages: { value: 2, error: null } };
+      }
       case "search_games": {
         const keyword = String(args.keyword || "");
         // A vitrine vem como a `explore-api/v1/get-sorts` devolve: fileiras com
@@ -289,10 +294,6 @@ export function tourHandler(base: InvokeHandler, userIds: number[]): InvokeHandl
           ],
           pastError: null,
         };
-      case "versions_third_party_hashes":
-        // Só depois do clique em "Load hashes of older builds".
-        return [{ channel: "LIVE", versionHash: "version-3a1b2c3d4e5f6071", displayVersion: "0.712.0.7120400", binaryType: "WindowsPlayer" }];
-
       case "list_backups":
         return [
           {
@@ -329,20 +330,6 @@ export function tourHandler(base: InvokeHandler, userIds: number[]): InvokeHandl
           playerUserIds: [],
           userIds: [],
           accounts: [],
-        };
-      case "get_generator_status":
-        return {
-          ...NOT_RUNNING,
-          provider: "",
-          endpoint: "",
-          accountType: "",
-          extraDelaySeconds: 0,
-          targetGroup: "",
-          maxAccounts: 0,
-          phase: "idle",
-          nextAttemptAtMs: null,
-          totalGenerated: 0,
-          lastUsername: null,
         };
       case "get_signup_status":
         return {

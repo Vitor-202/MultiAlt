@@ -41,6 +41,13 @@ pub fn exe_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// Esta cópia é a portátil (há `portable.txt` ao lado do exe, então a pasta de dados é a dele)? O atualizador conta
+/// isso ao servidor de licenças junto com o motivo do download: duas cópias no mesmo PC, cada
+/// uma com o seu `license.dat`, eram lidas como abuso.
+pub fn is_portable_copy() -> bool {
+    !cfg!(test) && exe_dir().join(PORTABLE_MARKER).exists()
+}
+
 fn env_path(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
 }

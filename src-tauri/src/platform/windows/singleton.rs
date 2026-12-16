@@ -939,3 +939,119 @@ mod singleton_event_tests {
         assert_eq!(report.unreachable, 1);
     }
 }
+
+// Hipótese de 14/12/2026: "fechar o app deixa um cliente exposto ao Event de
+// instância única" (relato: ao fechar o MultiAlt, duas de seis contas saem).
+// Cliente de mentira = este mesmo binário de teste, reaberto como processo à
+// parte: cria e segura o Event e sai quando alguém o sinaliza, como o Roblox
+// faz (relato de 08/11/2026 em `SingletonGuard`). Sem o Roblox real.
+#[cfg(test)]
+mod singleton_exit_exposure_tests {
+    use super::*;
+    use std::process::{Child, Command, Stdio};
+    use std::time::{Duration, Instant};
+    use windows_sys::Win32::System::Threading::{SetEvent, WaitForSingleObject};
+
+    const NAME_ENV: &str = "RAM_FAKE_CLIENT_EVENT";
+    const WAIT_OBJECT_0: u32 = 0;
+
+    /// O corpo do cliente de mentira. Rodando como teste normal (sem a variável)
+    /// não faz nada; o pai reabre o binário com ela definida.
+    #[test]
+    fn fake_roblox_client_main() {
+        let Ok(name) = std::env::var(NAME_ENV) else { return };
+        let wide = encode_wide(&name);
+        // SAFETY: nome terminado em zero; o handle vive até o processo sair.
+        let event = unsafe { CreateEventW(std::ptr::null(), 1, 0, wide.as_ptr()) };
+        assert!(!event.is_null());
+        let ready = encode_wide(&format!("{name}_ready"));
+        let _ready = unsafe { CreateEventW(std::ptr::null(), 1, 0, ready.as_ptr()) };
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(40) {
+            // SAFETY: handle nosso. Se o handle for fechado de fora, o Windows
+            // segue esperando no objeto (o nome some, o objeto não).
+            if unsafe { WaitForSingleObject(event, 100) } == WAIT_OBJECT_0 {
+                std::process::exit(0);
+            }
+        }
+        std::process::exit(7);
+    }
+
+    fn unique(tag: &str) -> String {
+        format!("RAMTestHyp4_{tag}_{}_{}", std::process::id(), crate::unix_nanos())
+    }
+
+    fn spawn_fake_client(name: &str) -> Child {
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "platform::windows::singleton_exit_exposure_tests::fake_roblox_client_main", "--nocapture", "--test-threads=1"])
+            .env(NAME_ENV, name)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn fake client");
+        let ready = format!("{name}_ready");
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !named_event_exists(&ready) {
+            assert!(Instant::now() < deadline, "the fake client never came up");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        child
+    }
+
+    /// Um cliente novo subindo: acha o Event do anterior e o sinaliza, que é o
+    /// que faz o antigo sair. `false` = não havia Event para achar.
+    fn new_client_signals_previous(name: &str) -> bool {
+        let wide = encode_wide(name);
+        // SAFETY: nome terminado em zero; handle fechado logo abaixo.
+        let handle = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, wide.as_ptr()) };
+        if handle.is_null() {
+            return false;
+        }
+        unsafe {
+            SetEvent(handle);
+            CloseHandle(handle);
+        }
+        true
+    }
+
+    fn exits_within(child: &mut Child, wait: Duration) -> bool {
+        let deadline = Instant::now() + wait;
+        while Instant::now() < deadline {
+            if child.try_wait().unwrap().is_some() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
+    }
+
+    /// Controle: sem ninguém fechar o handle do cliente, o cliente novo o manda
+    /// sair. Sem isto, o teste seguinte não provaria nada.
+    #[test]
+    fn a_client_that_still_holds_the_event_leaves_when_the_next_one_starts() {
+        let name = unique("control");
+        let mut old = spawn_fake_client(&name);
+        assert!(new_client_signals_previous(&name), "the event should exist");
+        assert!(exits_within(&mut old, Duration::from_secs(5)), "the old client should have left");
+    }
+
+    /// A proteção é o handle fechado dentro do cliente (`close_singleton_events_for_pids`,
+    /// a mesma função da guarda e do launch). Depois de feita, nada do app
+    /// precisa existir: fechar o app não devolve o Event ao cliente, então o
+    /// próximo cliente não acha nada para sinalizar e o antigo segue vivo.
+    #[test]
+    fn once_the_guard_closed_the_handle_the_app_closing_leaves_nothing_to_signal() {
+        let name = unique("guarded");
+        let mut old = spawn_fake_client(&name);
+        let report = close_singleton_events_for_pids(&[old.id()], &name);
+        assert_eq!(report.closed, 1, "the guard's own function closes the client's handle");
+        assert!(!named_event_exists(&name), "no one holds the name any more");
+
+        // O app fecha: nada aqui o devolve (os ganchos só soltam handles do app).
+        // Um cliente novo, aberto pelo site depois disso, não acha o que sinalizar.
+        assert!(!new_client_signals_previous(&name));
+        assert!(!exits_within(&mut old, Duration::from_secs(2)), "the old client must still be running");
+        let _ = old.kill();
+        let _ = old.wait();
+    }
+}

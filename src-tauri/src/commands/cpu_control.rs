@@ -476,6 +476,9 @@ trait CpuOs {
     fn apply_affinity(&self, _pid: u32, _mask: u64) -> Result<(), String> {
         Err("The core choice is not available here".to_string())
     }
+    /// Entre um cliente devolvido e o próximo, ao fechar o app: uma pausa curta
+    /// para as mudanças não chegarem a todos de uma vez.
+    fn pause_between_clients(&self) {}
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -698,16 +701,23 @@ impl CpuControlMonitor {
     /// Devolve todo cliente que o app mexeu (licença vencida, app fechando).
     fn release_all(&mut self, os: &impl CpuOs) -> Vec<CpuNotice> {
         let ids: Vec<i64> = self.watches.keys().copied().collect();
+        let last = ids.len().saturating_sub(1);
         let mut notices = Vec::new();
-        for user_id in ids {
+        for (index, user_id) in ids.into_iter().enumerate() {
             if let Some(watch) = self.watches.get_mut(&user_id) {
                 watch.failed = None;
                 watch.eco.failed = None;
                 watch.cores.failed = None;
             }
-            notices.extend(self.step(os, user_id, CpuControl::Off));
-            notices.extend(self.step_eco(os, user_id, false));
-            notices.extend(self.step_cores(os, user_id, CoreChoice::All, CoreMasks::default()));
+            let mut mine: Vec<CpuNotice> = self.step(os, user_id, CpuControl::Off).into_iter().collect();
+            mine.extend(self.step_eco(os, user_id, false));
+            mine.extend(self.step_cores(os, user_id, CoreChoice::All, CoreMasks::default()));
+            // Quem não foi mexido não custa pausa; quem foi dá um respiro ao próximo.
+            let touched = !mine.is_empty();
+            notices.extend(mine);
+            if touched && index < last {
+                os.pause_between_clients();
+            }
         }
         self.watches.clear();
         self.views.clear();
@@ -935,6 +945,9 @@ impl CpuOs for WindowsCpuOs<'_> {
     fn apply_affinity(&self, pid: u32, mask: u64) -> Result<(), String> {
         platform::windows::set_client_affinity(pid, mask)
     }
+    fn pause_between_clients(&self) {
+        exit_release_pause();
+    }
     fn apply(&self, pid: u32, control: CpuControl) -> Result<(), String> {
         use platform::windows::JobCpuRate;
         let rate = match control {
@@ -1034,16 +1047,19 @@ pub(crate) async fn cpu_control_tick(app: &tauri::AppHandle) {
 /// Ao fechar o app: o Job continua com o processo depois que o app sai, então
 /// cada cliente que o controle mexeu volta ao normal antes.
 #[cfg(target_os = "windows")]
-pub(crate) fn release_cpu_control_on_exit(app: &tauri::AppHandle) {
+pub(crate) fn release_cpu_control_on_exit(app: &tauri::AppHandle) -> usize {
     let settings = app.state::<SettingsStore>();
     let os = WindowsCpuOs {
         settings: settings.inner(),
         alive: std::cell::OnceCell::new(),
     };
+    let mut touched = 0;
     if let Ok(mut monitor) = CPU_CONTROL_MONITOR.lock() {
-        monitor.release_all(&os);
+        let notices = monitor.release_all(&os);
+        touched = notices.iter().map(CpuNotice::user_id).collect::<HashSet<_>>().len();
         publish_cpu_state(&monitor);
     }
+    touched
 }
 
 #[cfg(test)]
@@ -1221,6 +1237,7 @@ mod cpu_control_tests {
         launch: HashMap<u32, CpuControl>,
         refuse: bool,
         applied: RefCell<Vec<(u32, CpuControl)>>,
+        pauses: std::cell::Cell<u32>,
     }
 
     impl CpuOs for FakeOs {
@@ -1236,6 +1253,9 @@ mod cpu_control_tests {
             }
             self.applied.borrow_mut().push((pid, control));
             Ok(())
+        }
+        fn pause_between_clients(&self) {
+            self.pauses.set(self.pauses.get() + 1);
         }
     }
 
@@ -1402,6 +1422,35 @@ mod cpu_control_tests {
         applied.sort_by_key(|(pid, _)| *pid);
         assert_eq!(applied, vec![(10, CpuControl::Off), (20, CpuControl::Off)]);
         assert!(monitor.views.is_empty() && monitor.owned_pids().is_empty());
+    }
+
+    /// Ao fechar o app a devolução vai um cliente por vez: há uma pausa depois de
+    /// cada cliente mexido que não é o último, e nenhuma por quem não foi mexido.
+    #[test]
+    fn release_all_pauses_between_touched_clients_only() {
+        let os = FakeOs::default();
+        let mut monitor = CpuControlMonitor::default();
+        let clients = [
+            client(1, 10, CpuControl::Weight(1)),
+            client(2, 20, CpuControl::Weight(1)),
+            client(3, 30, CpuControl::Weight(1)),
+        ];
+        monitor.tick(&os, &clients, START);
+        monitor.tick(&os, &clients, AFTER_GRACE);
+        monitor.release_all(&os);
+        assert_eq!(os.pauses.get(), 2, "three touched clients, a pause between each pair");
+
+        let os = FakeOs::default();
+        let mut monitor = CpuControlMonitor::default();
+        let clients = [client(1, 10, CpuControl::Weight(1)), client(2, 20, CpuControl::Off), client(3, 30, CpuControl::Off)];
+        monitor.tick(&os, &clients, START);
+        monitor.tick(&os, &clients, AFTER_GRACE);
+        monitor.release_all(&os);
+        assert!(os.pauses.get() <= 1, "untouched clients cost no pause");
+        let os = FakeOs::default();
+        let mut monitor = CpuControlMonitor::default();
+        monitor.release_all(&os);
+        assert_eq!(os.pauses.get(), 0);
     }
 
     /// Mesmo depois de uma recusa, licença vencida tenta devolver.

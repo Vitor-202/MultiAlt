@@ -48,6 +48,41 @@ const DOWNLOAD_PROGRESS_INTERVAL: std::time::Duration = std::time::Duration::fro
 const UPDATE_INSTALL_LOG_NAME: &str = "RAMUpdateInstall.log";
 
 const TEST_VERSIONS_HEADER: &str = "X-MultiAlt-Test-Versions";
+
+// Por que o app pede o instalador, para o painel do dono distinguir uma atualização, uma troca de edição e o "Update
+// to PRO" de quem estava na grátis (duas cópias no mesmo PC liam como abuso). Só informação: o servidor não recusa nada por isso.
+const DOWNLOAD_REASON_HEADER: &str = "X-MultiAlt-Download-Reason";
+const FROM_EDITION_HEADER: &str = "X-MultiAlt-From-Edition";
+const PORTABLE_HEADER: &str = "X-MultiAlt-Portable";
+
+/// Por que um instalador PRO está sendo pedido.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DownloadReason {
+    /// A checagem de atualização de sempre.
+    Update,
+    /// Troca entre as duas PRO (Settings › Updates › Edition) ou volta da grátis que usa o mesmo caminho.
+    EditionSwitch,
+    /// "Update to PRO" de quem roda uma build grátis.
+    UpgradeToPro,
+}
+
+impl DownloadReason {
+    fn as_header(self) -> &'static str {
+        match self {
+            DownloadReason::Update => "update",
+            DownloadReason::EditionSwitch => "edition_switch",
+            DownloadReason::UpgradeToPro => "upgrade_to_pro",
+        }
+    }
+}
+
+fn portable_header_value(portable: bool) -> &'static str {
+    if portable {
+        "1"
+    } else {
+        "0"
+    }
+}
 /// Opção "Receive test versions" (Settings › Updates, seção General). Ausente
 /// = ligada; só o texto `false` desliga.
 const TEST_VERSIONS_SETTING: &str = "ReceiveTestVersions";
@@ -386,6 +421,7 @@ async fn check_update_for_channel(
     edition: &str,
     allow_switch: bool,
     test_versions: bool,
+    reason: DownloadReason,
 ) -> Result<Option<PendingUpdate>, String> {
     let endpoint = update_endpoint(release, edition)?;
     let mut builder = tauri_plugin_updater::UpdaterExt::updater_builder(handle);
@@ -407,6 +443,12 @@ async fn check_update_for_channel(
             .header("Authorization", format!("Pass {pass}"))
             .map_err(|e| format!("Failed to configure updater: {e}"))?
             .header(TEST_VERSIONS_HEADER, test_versions_header_value(test_versions))
+            .map_err(|e| format!("Failed to configure updater: {e}"))?
+            .header(DOWNLOAD_REASON_HEADER, reason.as_header())
+            .map_err(|e| format!("Failed to configure updater: {e}"))?
+            .header(FROM_EDITION_HEADER, RUNNING_FEATURE_CHANNEL)
+            .map_err(|e| format!("Failed to configure updater: {e}"))?
+            .header(PORTABLE_HEADER, portable_header_value(crate::data::settings::is_portable_copy()))
             .map_err(|e| format!("Failed to configure updater: {e}"))?;
     }
 
@@ -437,14 +479,15 @@ async fn check_with_test_fallback(
     edition: &str,
     allow_switch: bool,
     test_versions: bool,
+    reason: DownloadReason,
 ) -> Result<Option<PendingUpdate>, String> {
     if !test_versions {
-        return check_update_for_channel(handle, release, edition, allow_switch, false).await;
+        return check_update_for_channel(handle, release, edition, allow_switch, false, reason).await;
     }
-    match check_update_for_channel(handle, release, edition, allow_switch, true).await {
+    match check_update_for_channel(handle, release, edition, allow_switch, true, reason).await {
         Err(message) if retry_without_test_versions(&message) => {
             eprintln!("[updater] test-version check failed, checking the stable one only: {message}");
-            check_update_for_channel(handle, release, edition, allow_switch, false).await
+            check_update_for_channel(handle, release, edition, allow_switch, false, reason).await
         }
         other => other,
     }
@@ -491,9 +534,10 @@ async fn check_for_updates_with_channels(
 
     let test_versions = is_pro_channel(edition)
         && test_versions_wanted(RUNNING_FEATURE_CHANNEL, receive_test_versions_setting(&handle).as_deref());
-    let primary = primary_channel_result(check_with_test_fallback(&handle, release, edition, allow, test_versions).await)?;
+    let reason = if allow { DownloadReason::EditionSwitch } else { DownloadReason::Update };
+    let primary = primary_channel_result(check_with_test_fallback(&handle, release, edition, allow, test_versions, reason).await)?;
     let fallback = if release == "beta" && !is_pro_channel(edition) {
-        fallback_channel_result(check_update_for_channel(&handle, "stable", edition, allow, false).await)?
+        fallback_channel_result(check_update_for_channel(&handle, "stable", edition, allow, false, reason).await)?
     } else {
         None
     };
@@ -573,11 +617,13 @@ fn install_pending_update(runtime: &UpdaterRuntimeState) -> Result<(), String> {
     if update_payload_key(Some(selected)).as_deref() != Some(key.as_str()) {
         return Err("Downloaded update no longer matches selected channel/version. Download again.".to_string());
     }
-    // No Windows o plugin fecha o app aqui e o instalador o abre de novo.
-    selected
-        .0
-        .install(bytes)
-        .map_err(|e| format!("Failed to install update: {e}"))
+    // No Windows o plugin fecha o app aqui e o instalador o abre de novo: a
+    // saída não espera para anotar quem continua aberto (`exit_census.rs`).
+    exit_for_update_begin();
+    selected.0.install(bytes).map_err(|e| {
+        exit_for_update_cancel();
+        format!("Failed to install update: {e}")
+    })
 }
 
 /// "Update to PRO" (página Plans) e a troca entre as duas PRO (Settings ›
@@ -594,7 +640,9 @@ async fn license_upgrade_to_pro(
     let target = pro_upgrade_target(edition.as_deref(), RUNNING_FEATURE_CHANNEL);
     // Vindo da grátis, nunca uma versão de teste; entre as duas PRO, segue a opção.
     let test_versions = test_versions_wanted(RUNNING_FEATURE_CHANNEL, receive_test_versions_setting(&handle).as_deref());
-    let found = pro_build_result(check_with_test_fallback(&handle, "stable", target, true, test_versions).await)?;
+    // Quem roda uma build grátis e clica em "Update to PRO" é outro caso de quem troca de edição entre as duas PRO.
+    let reason = if is_pro_channel(RUNNING_FEATURE_CHANNEL) { DownloadReason::EditionSwitch } else { DownloadReason::UpgradeToPro };
+    let found = pro_build_result(check_with_test_fallback(&handle, "stable", target, true, test_versions, reason).await)?;
 
     *runtime.pending_update.lock().map_err(lock_error)? = Some(found);
     *runtime.downloaded_bytes.lock().map_err(lock_error)? = None;
@@ -708,6 +756,23 @@ mod pro_beta_updater_tests {
         assert!(retry_without_test_versions("Failed to configure updater: bad header"));
         assert!(!retry_without_test_versions(LICENSE_REQUIRED));
         assert!(!retry_without_test_versions(LICENSE_ENDED));
+    }
+
+    #[test]
+    fn the_download_reason_headers_keep_their_names_and_values() {
+        // O servidor (server/license/src/app.ts) só aceita estes nomes e valores; outro texto vira "não informado".
+        assert_eq!(DOWNLOAD_REASON_HEADER.to_ascii_lowercase(), "x-multialt-download-reason");
+        assert_eq!(FROM_EDITION_HEADER.to_ascii_lowercase(), "x-multialt-from-edition");
+        assert_eq!(PORTABLE_HEADER.to_ascii_lowercase(), "x-multialt-portable");
+        assert_eq!(DownloadReason::Update.as_header(), "update");
+        assert_eq!(DownloadReason::EditionSwitch.as_header(), "edition_switch");
+        assert_eq!(DownloadReason::UpgradeToPro.as_header(), "upgrade_to_pro");
+        assert_eq!(portable_header_value(true), "1");
+        assert_eq!(portable_header_value(false), "0");
+        // A edição de origem é o canal da própria build: o servidor conhece estes quatro.
+        for channel in [PRO_FEATURE_CHANNEL, PRO_STANDARD_FEATURE_CHANNEL, RUNNING_FEATURE_CHANNEL] {
+            assert!(["standard", "nexus-ws", "pro", "pro-standard"].contains(&channel), "{channel}");
+        }
     }
 
     #[test]

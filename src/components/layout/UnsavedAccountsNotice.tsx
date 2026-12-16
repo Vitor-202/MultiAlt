@@ -23,6 +23,11 @@ export function UnsavedAccountsNotice() {
   const accounts = store.unsavedAccounts;
 
   if (accounts.length === 0) return null;
+  // Conta possível não tem cookie e pode nem existir: o texto de "conta criada,
+  // importe o arquivo com cookies" mentiria nos dois pontos.
+  const onlyPossible = accounts.every((account) => account.possible);
+  const anyPossible = accounts.some((account) => account.possible);
+  const menuPath = (last: string) => `${t("Add")} > ${t("Import Accounts")} > ${last}`;
 
   function copy(account: UnsavedAccount) {
     navigator.clipboard?.writeText(`${account.username}\t${account.password}`).then(
@@ -36,9 +41,18 @@ export function UnsavedAccountsNotice() {
       <TriangleAlert size={14} strokeWidth={1.9} className="app-banner-icon" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <span>
-          {t(
-            "These accounts were created on Roblox but did not make it into the account list. Copy each username and password now. Then restart the app, import the rescue file in Add > Import Accounts > Import with cookies and delete the file: it is not encrypted."
-          )}
+          {onlyPossible
+            ? t(
+                "These sign-ups ended before the app saw the account, so it may or may not exist on Roblox. Copy each username and password now and try logging in with them (Add > Import Accounts > Import with user:pass). Then delete the rescue file: it is not encrypted."
+              )
+            : anyPossible
+              ? t(
+                  "These accounts did not make it into the account list. Copy each username and password now. For accounts created on Roblox, import the rescue file in {{cookiePath}}; for the ones that may not exist, try logging in with them in {{passPath}}. Then delete the rescue file: it is not encrypted.",
+                  { cookiePath: menuPath(t("Import with cookies")), passPath: menuPath(t("Import with user:pass")) }
+                )
+              : t(
+                  "These accounts were created on Roblox but did not make it into the account list. Copy each username and password now. Then restart the app, import the rescue file in Add > Import Accounts > Import with cookies and delete the file: it is not encrypted."
+                )}
         </span>
         <ul className="mt-1.5 space-y-1.5">
           {accounts.map((account, index) => (
@@ -64,6 +78,13 @@ export function UnsavedAccountsNotice() {
                       error: account.rescueError ?? "",
                     })}
               </span>
+              {account.possible && (
+                <span className="app-banner-detail">
+                  {t(
+                    "This account may exist on Roblox: the sign-up ended before the app saw it. Try logging in with this username and password (Add > Import Accounts > Import with user:pass)."
+                  )}
+                </span>
+              )}
               <span className="app-banner-detail">{t("Reason: {{reason}}", { reason: account.reason })}</span>
             </li>
           ))}

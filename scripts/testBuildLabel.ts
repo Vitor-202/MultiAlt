@@ -3,7 +3,7 @@
  *
  * Só a build de teste (`bun run build:test`, scripts/buildTestPlan.ts) liga `MULTIALT_TEST_BUILD=1` e ganha o
  * rótulo ("v3.0.2 + test abc1234"). Qualquer outra build — a release do GitHub Actions, o `publish:pro` e o
- * `release:free` feitos neste PC — mostra só a versão. Até 03/12/2026 o rótulo valia para toda build fora do
+ * `release:prepare` feitos neste PC — mostra só a versão. Até 03/12/2026 o rótulo valia para toda build fora do
  * GitHub Actions, e o PRO publicado (compilado aqui) aparecia como "test build" ao lado do selo.
  */
 export const TEST_BUILD_ENV = "MULTIALT_TEST_BUILD";

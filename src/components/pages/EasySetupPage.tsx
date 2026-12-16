@@ -229,7 +229,7 @@ function EasySetupBody({ onLeave, analyzeMs }: { onLeave: () => void; analyzeMs:
     ];
     if (runningClientsMb > 0) list.push({ id: "measure", label: t("Measuring Roblox windows already open") });
     else if (measuredClientMb !== null) list.push({ id: "measure", label: t("Reading what Roblox windows used on this PC") });
-    if (findMax) list.push({ id: "max", label: t("Finding the most accounts that fit") });
+    if (findMax) list.push({ id: "max", label: t("Finding how many accounts fit") });
     list.push({ id: "window", label: t("Picking window size and frame rate") });
     list.push({ id: "memoryLimit", label: t("Fitting memory limits") });
     if (fastFlags) list.push({ id: "fastFlags", label: t("Checking FastFlags") });
@@ -368,7 +368,7 @@ function EasySetupBody({ onLeave, analyzeMs }: { onLeave: () => void; analyzeMs:
                     {mode === "count" ? <CountStepper value={count} onChange={setCount} t={t} /> : null}
                   </div>
                   {mode === "max" ? (
-                    <p className="es-field-hint">{t("MultiAlt works out the most accounts this PC runs without running short of memory, with room to spare.")}</p>
+                    <p className="es-field-hint">{t("MultiAlt works out how many accounts this PC can run without running short of memory, with room to spare.")}</p>
                   ) : accounts.length > 0 ? (
                     <p className="es-field-hint">
                       {accounts.length === 1

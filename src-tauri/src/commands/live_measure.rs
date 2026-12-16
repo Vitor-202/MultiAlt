@@ -852,26 +852,33 @@ fn live_measure_cancel(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[cfg(target_os = "windows")]
-fn live_measure_release(app: &tauri::AppHandle) {
+fn live_measure_release(app: &tauri::AppHandle) -> usize {
     let settings = app.state::<SettingsStore>();
     let os = WindowsMeasureOs { settings: settings.inner(), masks: this_pc_core_masks(), threads: logical_threads() };
     if let Ok(mut guard) = LIVE_MEASURE.lock() {
-        release_live_run(&mut guard, &os, now_ms());
+        return release_live_run(&mut guard, &os, now_ms());
     }
+    0
 }
 
 /// Parar uma medição que ainda corre (pura, para o teste do gancho de saída).
-fn release_live_run(slot: &mut Option<MeasureRun>, os: &impl MeasureOs, now_ms: i64) {
-    if let Some(run) = slot.as_mut() {
-        run.cancel(os, now_ms);
+/// Devolve 1 se havia uma medição por terminar (o registro de saída conta).
+fn release_live_run(slot: &mut Option<MeasureRun>, os: &impl MeasureOs, now_ms: i64) -> usize {
+    match slot.as_mut() {
+        Some(run) => {
+            let unfinished = !run.finished();
+            run.cancel(os, now_ms);
+            usize::from(unfinished)
+        }
+        None => 0,
     }
 }
 
 /// Ao fechar o app: o Job continua com o processo depois que o app sai, então
 /// o teste em andamento é devolvido antes.
 #[cfg(target_os = "windows")]
-pub(crate) fn live_measure_release_on_exit(app: &tauri::AppHandle) {
-    live_measure_release(app);
+pub(crate) fn live_measure_release_on_exit(app: &tauri::AppHandle) -> usize {
+    live_measure_release(app)
 }
 
 #[cfg(test)]

@@ -14,7 +14,6 @@ import { DEFAULT_THEME, applyThemeCssVariables, normalizeTheme } from "./theme";
 import { playAfkBeep, playAfkWarningBeep } from "./utils/afkBeep";
 import { acceptFailureText, termsStateOf } from "./utils/terms";
 import { asAccountStanding } from "./utils/accountStanding";
-import { newAccountsBlockedText } from "./utils/unsavedAccounts";
 import { openUpgradeDialog } from "./upgrade/upgradeDialogState";
 import { publishShowProTagsFrom } from "./upgrade/proTags";
 import type { TabId as SettingsTabId } from "./components/settings/tabs";
@@ -48,9 +47,6 @@ export function normalizeServerScanPages(value: number | undefined): number {
   if (!Number.isFinite(value) || !value || value < 1) return DEFAULT_SERVER_SCAN_PAGES;
   return Math.min(Math.floor(value as number), MAX_SERVER_SCAN_PAGES);
 }
-
-/** Abas do diálogo do gerador de contas. */
-export type GeneratorDialogTab = "provider" | "signup";
 
 /** Abas do Modo AFK: cliques AFK (tecla/clique), Gravações e Auto Rejoin (ciclo de rejoin). */
 export type AfkModeTab = "rejoin" | "clicks" | "recordings" | "autoClicker";
@@ -169,6 +165,7 @@ import {
   recheckRow,
   reloginErrorText,
   reloginGaveUp,
+  refreshBlockedByClient,
   reloginWindowClosed,
   type ActionKind,
   type ActionReport,
@@ -491,40 +488,6 @@ export interface AccountGameLocation {
   jobId: string | null;
 }
 
-/** Retrato do gerador de contas (`get_generator_status` e o evento `generator-status`). */
-export interface GeneratorStatus {
-  active: boolean;
-  startedAtMs: number | null;
-  /** A configuração com que a sessão foi ligada. */
-  provider: string;
-  endpoint: string;
-  accountType: string;
-  targetGroup: string;
-  maxAccounts: number;
-  extraDelaySeconds: number;
-  /** Onde a sessão está e quando tenta de novo. */
-  phase: string;
-  nextAttemptAtMs: number | null;
-  /** O que já saiu: total, a última conta criada e o último erro. */
-  totalGenerated: number;
-  lastUsername: string | null;
-  lastUserId: number | null;
-  lastGeneratedAtMs: number | null;
-  lastError: string | null;
-}
-
-/** O que a tela manda para ligar o gerador (`start_generator`). */
-export interface GeneratorStartConfig {
-  provider: string;
-  endpoint: string;
-  /** Chave do provedor; só vai ao backend, a tela não a guarda aqui. */
-  apiKey: string;
-  accountType: string;
-  targetGroup: string;
-  maxAccounts: number;
-  extraDelaySeconds: number;
-}
-
 // Mora em utils/ para os módulos puros (presets) usarem sem carregar o store.
 export { parsePrivateServerCode } from "./utils/privateServerCode";
 import { parsePrivateServerCode } from "./utils/privateServerCode";
@@ -613,7 +576,8 @@ interface AccountListPart {
    * Pede um cookie novo para a conta. Derruba as outras sessões dela: só em
    * ação explícita ou no refresh automático. Erro volta para quem chamou.
    */
-  refreshCookie: (userId: number) => Promise<boolean>;
+  /** `confirmed`: a pessoa já aceitou derrubar a conta que está jogando. */
+  refreshCookie: (userId: number, confirmed?: boolean) => Promise<boolean>;
   /** Ordena o grupo pelo nome mostrado, sem tirar o grupo do lugar na lista. */
   sortGroupAlphabetically: (groupKey: string) => void;
   reorderAccounts: (draggedUserId: number, targetUserId: number) => Promise<void>;
@@ -737,11 +701,7 @@ interface RunPart {
   setBottingPlayerAccounts: (userIds: number[]) => Promise<void>;
   bottingAccountAction: (userId: number, action: "disconnect" | "close" | "closeDisconnect" | "restartClient" | "restartLoop") => Promise<void>;
   afkStatus: null | AfkStatus; refreshAfkStatus: () => Promise<void>;
-  generatorStatus: GeneratorStatus | null;
-  refreshGeneratorStatus: () => Promise<void>;
-  startGenerator: (config: GeneratorStartConfig) => Promise<GeneratorStatus>;
-  stopGenerator: () => Promise<void>;
-  /** Contas criadas (criador ou gerador) que não puderam ser gravadas: o aviso mostra usuário e senha. */
+  /** Contas criadas pelo criador que não puderam ser gravadas: o aviso mostra usuário e senha. */
   unsavedAccounts: UnsavedAccount[];
   dismissUnsavedAccounts: () => void;
 }
@@ -1140,12 +1100,7 @@ export interface StoreValue
    * (clique direito numa lista de jogos). O jogo **vence o rascunho salvo**.
    */
   openBottingDialog: (placeId?: string) => void;
-  /**
-   * Aba em que o diálogo do gerador abre. O menu "Add" tem uma entrada para
-   * cada forma de conseguir conta, e cada uma abre o diálogo já na sua aba.
-   */
-  generatorDialogTab: GeneratorDialogTab;
-  openGeneratorDialog: (tab: GeneratorDialogTab) => void;
+  openGeneratorDialog: () => void;
   /** Checagem "o launch não faz nada" (ideia 16) — Settings e a faixa de erro. */
   diagnosticsOpen: boolean;
   setDiagnosticsOpen: (open: boolean) => void;
@@ -1532,16 +1487,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     for (const event of events) dispatchAway({ type: "add", event });
   }, [afkStatus]);
   const [afkKeys, setAfkKeys] = useState<string[]>([]);
-  const [generatorStatus, setGeneratorStatus] = useState<GeneratorStatus | null>(null);
   const [unsavedAccounts, setUnsavedAccounts] = useState<UnsavedAccount[]>([]);
   const dismissUnsavedAccounts = useCallback(() => setUnsavedAccounts([]), []);
   const [generatorDialogOpen, setGeneratorDialogOpen] = useState(false);
-  const [generatorDialogTab, setGeneratorDialogTab] = useState<GeneratorDialogTab>("provider");
 
-  const openGeneratorDialog = useCallback((tab: GeneratorDialogTab) => {
-    setGeneratorDialogTab(tab);
-    setGeneratorDialogOpen(true);
-  }, []);
+  const openGeneratorDialog = useCallback(() => setGeneratorDialogOpen(true), []);
   const [versionsDialogOpen, setVersionsDialogOpen] = useState(false);
   const [missingAssets, setMissingAssets] = useState<StoreValue["missingAssets"]>(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -2200,8 +2150,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function refreshCookie(userId: number): Promise<boolean> {
-    const refreshed = await invoke<boolean>("refresh_cookie", { userId });
+  async function refreshCookie(userId: number, confirmed = false): Promise<boolean> {
+    // Sem `confirmed`, o backend recusa a conta com cliente aberto: quem chama
+    // pergunta antes (Sign out) ou pula a conta (lote e passada automática).
+    const refreshed = await invoke<boolean>("refresh_cookie", confirmed ? { userId, confirmed: true } : { userId });
     await loadAccounts();
     return refreshed;
   }
@@ -2217,7 +2169,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await invoke<boolean>("refresh_cookie", { userId });
         patchActionRow({ userId, outcome: "ok" });
       } catch (e) {
-        patchActionRow(failureRow(userId, e, loginDetail));
+        // Conta jogando: o lote nunca a derruba, só a deixa de fora.
+        patchActionRow(
+          refreshBlockedByClient(e)
+            ? { userId, outcome: "skipped", detail: tr("In game right now: left alone so it stays connected") }
+            : failureRow(userId, e, loginDetail)
+        );
       }
       // O mesmo ritmo de antes: cada refresh é uma escrita no Roblox.
       if (index + 1 < ids.length) await new Promise((r) => setTimeout(r, 2000));
@@ -3333,45 +3290,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  // ── Gerador de contas ────────────────────────────────────────────────────
-  async function refreshGeneratorStatus() {
-    try {
-      setGeneratorStatus(await invoke<GeneratorStatus>("get_generator_status"));
-    } catch (reason) {
-      showError(reason);
-    }
-  }
-
-  async function startGenerator(config: GeneratorStartConfig): Promise<GeneratorStatus> {
-    try {
-      const status = await invoke<GeneratorStatus>("start_generator", {
-        provider: config.provider,
-        endpoint: config.endpoint,
-        apiKey: config.apiKey,
-        accountType: config.accountType,
-        targetGroup: config.targetGroup,
-        maxAccounts: config.maxAccounts,
-        extraDelaySeconds: config.extraDelaySeconds,
-      });
-      setGeneratorStatus(status);
-      addToast(tr("The account generator started"));
-      return status;
-    } catch (reason) {
-      showError(newAccountsBlockedText(reason, tr));
-      throw reason;
-    }
-  }
-
-  async function stopGenerator() {
-    try {
-      await invoke("stop_generator");
-      await refreshGeneratorStatus();
-      addToast(tr("The account generator is off"));
-    } catch (reason) {
-      showError(reason);
-      throw reason;
-    }
-  }
 
 
   // ── Settings e tema ──────────────────────────────────────────────────────
@@ -4068,11 +3986,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialized, needsPassword]);
 
-  // Auto Rejoin, Modo AFK e gerador: retrato ao entrar e os eventos de cada um.
+  // Auto Rejoin e Modo AFK: retrato ao entrar e os eventos de cada um.
   useEffect(() => {
     if (!initialized || needsPassword) return;
     void refreshBottingStatus();
-    void refreshGeneratorStatus();
     refreshAfkStatus();
     // A lista de teclas do AFK mode é do backend: a tela oferece exatamente o
     // que ele aceita, em vez de manter uma segunda lista que sai do lugar.
@@ -4141,7 +4058,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       listen<{ active?: boolean }>("recording-playback", (e) => {
         if (e.payload?.active === true) setAfkEmergencyStop(null);
       }),
-      listen<GeneratorStatus>("generator-status", (e) => setGeneratorStatus(e.payload)),
       listen("generator-account-added", () => {
         void loadAccounts();
       }),
@@ -4155,9 +4071,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // de resgate; o aviso guarda usuário e senha na tela até a pessoa fechar.
       listen<UnsavedAccount>(ACCOUNT_NOT_SAVED_EVENT, (e) => {
         if (e.payload) setUnsavedAccounts((list) => [...list, e.payload]);
-      }),
-      listen("generator-stopped", () => {
-        setGeneratorStatus((prev) => (prev ? { ...prev, active: false } : prev));
       }),
       listen("botting-stopped", () => {
         setBottingStatus((prev) => (prev ? { ...prev, active: false } : STOPPED_BOTTING_STATUS));
@@ -4802,10 +4715,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     bottingAccountAction,
     afkStatus,
     refreshAfkStatus,
-    generatorStatus,
-    refreshGeneratorStatus,
-    startGenerator,
-    stopGenerator,
     unsavedAccounts,
     dismissUnsavedAccounts,
   };
@@ -4975,7 +4884,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     openAfkMode,
     closeAfkMode,
     openBottingDialog,
-    generatorDialogTab,
     openGeneratorDialog,
     diagnosticsOpen,
     setDiagnosticsOpen,

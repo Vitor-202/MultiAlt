@@ -150,8 +150,7 @@
     "Login": [
       "PersistentProfile",
       "StealthMode",
-      "ManualBinaryPath",
-      "ImportLowerLockRisk"
+      "ManualBinaryPath"
     ],
     "Afk": [
       "ShakeToStop"
@@ -252,17 +251,6 @@
       "BackupMachineGuid",
       "BackupNetworkAddress",
       "BackupAdapterId"
-    ],
-    "Generator": [
-      "Provider",
-      "ExtraDelaySeconds",
-      "TargetGroup",
-      "MaxAccounts"
-    ],
-    "BloxGen": [
-      "Endpoint",
-      "ApiKey",
-      "AccountType"
     ]
   }
 }

@@ -460,7 +460,7 @@ export function WebServerSetup({
               <div className="ui-seg ws-example-seg" role="group" aria-label={t("Example language")}>
                 {(
                   [
-                    ["lua", t("Lua (executor)")],
+                    ["lua", t("Lua (connector)")],
                     ["python", "Python"],
                     ["curl", "curl"],
                   ] as Array<[Language, string]>

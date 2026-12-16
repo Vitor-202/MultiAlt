@@ -432,6 +432,5 @@ export function snapshotForPermissions(
     presenceByUserId: {},
     launchedUserIds: [],
     botting: null,
-    generator: null,
   };
 }

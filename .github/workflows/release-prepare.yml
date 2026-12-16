@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 env:
-  # Executável solto fora da release (mesma regra do release-v4.yml).
+  # Executável solto fora da release.
   PUBLISH_PORTABLE: "false"
 
 jobs:
@@ -74,12 +74,6 @@ jobs:
             const tags = execFileSync("git", ["tag", "--list", "v*"], { encoding: "utf8" }).split("\n").map((t) => t.trim()).filter(Boolean);
             const packageVersion = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
             const meta = releaseMeta({ labels, prBody: pr.body ?? "", tags, packageVersion });
-
-            // O Release (release-v4.yml) e o Preparar dividem o rascunho da mesma tag: um não roda com o outro.
-            for (const status of ["in_progress", "queued"]) {
-              const { data: running } = await github.rest.actions.listWorkflowRuns({ owner, repo, workflow_id: "release-v4.yml", status, per_page: 1 });
-              if (running.total_count > 0) throw new Error("A Release run is in progress and shares the draft: wait for it, then push again.");
-            }
 
             let published = false;
             try {

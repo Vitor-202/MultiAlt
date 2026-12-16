@@ -47,7 +47,7 @@ function focusNextAfter(el: HTMLElement) {
  *
  * - O launch passa SEMPRE por `launchAll` (`useLauncher` da Choose Game), que
  *   chama `launch_multiple`. Um laço próprio com `launch_roblox` fura o piso
- *   anti-captcha de 8 s que o backend aplica entre contas.
+ *   de espaçamento de 8 s que o backend aplica entre contas.
  * - A lista mostra TODOS os online, não só os entráveis: quem não dá para
  *   seguir aparece esmaecido com o motivo, senão o usuário fica sem entender
  *   por que o amigo sumiu.

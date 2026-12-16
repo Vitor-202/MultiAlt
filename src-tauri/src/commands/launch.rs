@@ -277,7 +277,7 @@ fn join_wait_plan(delay_seconds: u64, elapsed: std::time::Duration, jitter_ms: u
 }
 
 /// A fila já pode seguir para a próxima conta? Nunca antes do piso
-/// anti-captcha; com o log achado, assim que a conta entrar no jogo (ou no
+/// de espaçamento; com o log achado, assim que a conta entrar no jogo (ou no
 /// teto); sem log, na espera fixa de sempre.
 fn join_wait_done(waited: std::time::Duration, plan: JoinWaitPlan, signal: JoinSignal) -> bool {
     if waited < plan.floor {
@@ -317,13 +317,13 @@ fn join_signal_from(view: Option<&ClientHealthView>) -> JoinSignal {
 const WAIT_SLICE: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// A próxima fatia a dormir: nunca passa do que falta, senão o gap
-/// anti-captcha cresceria além do calculado.
+/// de espaçamento cresceria além do calculado.
 fn next_wait_slice(remaining: std::time::Duration) -> std::time::Duration {
     remaining.min(WAIT_SLICE)
 }
 
 /// Continua esperando a próxima conta? Só enquanto sobra tempo do intervalo
-/// anti-captcha, ninguém cancelou e ainda há conta esperando a vez. As três
+/// de espaçamento, ninguém cancelou e ainda há conta esperando a vez. As três
 /// condições existem por um motivo cada: sem a terceira o app fica preso depois
 /// de o usuário parar a fila; sem a segunda, o "Close All Roblox" não encurta a
 /// espera; sem a primeira, não é espera, é laço infinito.
@@ -458,7 +458,7 @@ async fn wait_before_next_account(
 
 /// Espera a conta que acabou de abrir entrar no jogo (`General.WaitForGameJoin`):
 /// segue assim que o log disser que ela entrou, sem passar do piso
-/// anti-captcha nem do teto. Sai também quando a fila para ou é cancelada,
+/// de espaçamento nem do teto. Sai também quando a fila para ou é cancelada,
 /// como `wait_before_next_account`. Devolve o último sinal do log (`InGame`:
 /// entrou; `Refused`: o Roblox recusou a entrada).
 async fn wait_for_game_join(
@@ -778,7 +778,7 @@ struct LaunchQueue {
     /// qualquer ação de um lote que já não é o atual é ignorada.
     ///
     /// Sem isto, o laço de um lote antigo — que pode estar dormindo o intervalo
-    /// anti-captcha ou o perfil pós-launch — apagava a fila do lote novo ao
+    /// de espaçamento ou o perfil pós-launch — apagava a fila do lote novo ao
     /// sair, e ainda lançava as próprias contas restantes em paralelo com ele.
     generation: u64,
     /// Reserva tomada. Só o dono a solta (no `Drop` do guard), nunca o estado
@@ -1152,7 +1152,7 @@ impl LaunchQueue {
     /// o usuário parou a fila, ou porque outro lote assumiu.
     ///
     /// É o que o laço olha antes e durante a espera entre contas: dormir o
-    /// intervalo anti-captcha sem mais ninguém na fila deixava o Painel de Sessão
+    /// intervalo de espaçamento sem mais ninguém na fila deixava o Painel de Sessão
     /// dizendo "0 na fila", com o Stop desabilitado, enquanto todo launch novo
     /// era recusado por até `AccountJoinDelay` segundos.
     fn queued_count_for(&self, generation: u64) -> usize {
@@ -1595,7 +1595,7 @@ async fn launch_queue_admit(
 /// A conta que o laço acabou de lançar, para a espera antes da próxima.
 struct PreviousLaunch {
     user_id: i64,
-    /// Início do launch dela: o intervalo anti-captcha conta daqui.
+    /// Início do launch dela: o intervalo de espaçamento conta daqui.
     started: std::time::Instant,
     /// O cliente que ela abriu, para a espera pelo jogo (`WaitForGameJoin`).
     pid: Option<u32>,
@@ -2079,7 +2079,7 @@ async fn launch_roblox_windows(
 
     // O "quem entrou por último" do Roblox sai antes do spawn (ideia 63).
     clear_roblox_sign_in_before_launch(&app, &settings, user_id);
-    let pids_before = windows::get_roblox_pids();
+    let pids_before = windows::get_roblox_pids_before_launch();
     let pid_wait_secs = pid_wait_seconds(isolation_will_wipe_install);
     // O launch já começou: a versão dele conta na guarda até o PID aparecer.
     let pending_launch = tracker.add_pending_launch(
@@ -2538,7 +2538,7 @@ async fn launch_multiple(
 /// O laço do dono da sequência: lança, uma por vez, a próxima conta `queued` da
 /// fila **compartilhada** — inclusive as que entraram no fim enquanto ele
 /// rodava —, cada uma com o alvo e as opções do lote dela, e espera o
-/// intervalo anti-captcha (ou a entrada no jogo) entre uma e outra. Só sai
+/// intervalo de espaçamento (ou a entrada no jogo) entre uma e outra. Só sai
 /// quando não sobra ninguém na fila (`next_or_finish`, que fecha a fila sob o
 /// mesmo lock) ou num erro que aborta tudo.
 ///
@@ -2634,7 +2634,7 @@ async fn run_launch_queue_windows(
                     Some(pid) => {
                         // Segue assim que o log disser que a conta entrou no
                         // jogo (client_health.rs), nunca antes do piso
-                        // anti-captcha; sem log, a espera fixa de sempre.
+                        // de espaçamento; sem log, a espera fixa de sempre.
                         let plan = join_wait_plan(delay, prev.started.elapsed(), jitter_ms);
                         emit_launch_log(
                             app,
@@ -2704,7 +2704,7 @@ async fn run_launch_queue_windows(
                             prev_uid,
                             "info",
                             "wait",
-                            log_msg!("Waiting {{seconds}}s before the next account (anti-captcha)", seconds = wait.as_secs()),
+                            log_msg!("Waiting {{seconds}}s before the next account", seconds = wait.as_secs()),
                         );
                         wait_before_next_account(sequence, wait, || tracker.is_launch_cancelled()).await;
                         // Sem o log para dizer no que deu: a conta passou sem 429.
@@ -3076,7 +3076,7 @@ async fn run_launch_queue_windows(
 
         // O "quem entrou por último" do Roblox sai antes do spawn (ideia 63).
         clear_roblox_sign_in_before_launch(app, &settings, uid);
-        let pids_before = windows::get_roblox_pids();
+        let pids_before = windows::get_roblox_pids_before_launch();
         let acct_pid_wait_secs = pid_wait_seconds(acct_isolation_wipes_install);
         let pending_launch = tracker.add_pending_launch(
             uid,
@@ -3528,7 +3528,7 @@ fn signal_cancel_launch() {
 fn cancel_launch(app: tauri::AppHandle) -> Result<(), String> {
     signal_cancel_launch();
     // O loop só marcaria as restantes como `cancelled` no próximo checkpoint,
-    // que pode levar mais de 8 s (o intervalo anti-captcha). Quem apertou
+    // que pode levar mais de 8 s (o intervalo de espaçamento). Quem apertou
     // "Close All" precisa ver a fila esvaziar na hora. E a fila para de aceitar
     // lote no fim: o laço vai cancelar o que sobrou quando acordar, então um
     // launch disparado agora espera a sequência acabar (ou é recusado).
@@ -4564,7 +4564,7 @@ mod launch_queue_tests {
     #[test]
     fn stopping_the_queue_does_not_release_the_reservation_by_itself() {
         // O usuário para a fila no Painel de Sessão: as contas restantes viram
-        // `cancelled`, mas o laço pode estar dormindo o intervalo anti-captcha e
+        // `cancelled`, mas o laço pode estar dormindo o intervalo de espaçamento e
         // ainda vai acordar. Liberar aqui deixaria um lote novo entrar, os dois
         // lançariam em paralelo e, ao sair, o laço velho apagaria o lote novo.
         let mut queue = queue_with(&[1, 2, 3]);
@@ -4715,7 +4715,7 @@ mod launch_queue_tests {
 
     #[test]
     fn stopping_the_queue_leaves_nothing_queued_to_wait_for() {
-        // É o que o laço olha para não dormir o intervalo anti-captcha depois de
+        // É o que o laço olha para não dormir o intervalo de espaçamento depois de
         // o usuário parar a fila: sem isto ele dorme `AccountJoinDelay` inteiro
         // (configurável, até 3600 s) com o painel mostrando "0 na fila" e o app
         // recusando qualquer launch novo.
@@ -4761,7 +4761,7 @@ mod launch_queue_tests {
     #[test]
     fn a_wait_slice_is_short_and_never_passes_what_is_left() {
         use std::time::Duration;
-        // O intervalo anti-captcha inteiro num `sleep` só não dá chance de olhar
+        // O intervalo de espaçamento inteiro num `sleep` só não dá chance de olhar
         // a fila. Cada fatia é curta o suficiente para o usuário não sentir, e a
         // última fatia nunca passa do que falta (senão o gap cresceria).
         //

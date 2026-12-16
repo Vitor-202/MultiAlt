@@ -11,7 +11,7 @@ const INFO: Record<FullEditionFeature, { title: string; description: string; ico
   nexus: {
     title: "Nexus",
     description:
-      "Nexus connects MultiAlt to the Nexus.lua script running in your Roblox clients. From one page you see which accounts are connected, send them commands, run your saved scripts on many accounts at once and rejoin an account automatically when it drops.",
+      "Nexus connects MultiAlt to the Nexus.lua connector running in your Roblox clients. From one page you see which accounts are connected, send them commands, run your saved automations on many accounts at once and rejoin an account automatically when it drops.",
     icon: Layers,
   },
   webserver: {
@@ -63,7 +63,7 @@ export function FullEditionLocked({ feature }: { feature: FullEditionFeature }) 
         </p>
         <p className="mt-3 rounded-lg border theme-border bg-[var(--panel-soft)] px-3 py-2 text-start text-[12px] leading-relaxed theme-muted">
           {t(
-            "Nexus and the Web Server let outside scripts control MultiAlt, so some antivirus programs may flag the full version. That's why they aren't in this version. Switch only if you want these features."
+            "Nexus and the Web Server let other tools control MultiAlt, so they only come in the full edition. Switch only if you want these features."
           )}
         </p>
         <button

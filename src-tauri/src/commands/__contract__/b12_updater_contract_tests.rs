@@ -363,7 +363,11 @@ fn updater_source() -> String {
 fn command_params(source: &str, name: &str) -> (Vec<(String, String)>, String) {
     let start = source.find(&format!("fn {name}(")).unwrap_or_else(|| panic!("fn {name} missing"));
     let before = &source[..start];
-    let attr_window = &before[before.len().saturating_sub(400)..];
+    let mut window_start = before.len().saturating_sub(400);
+    while !before.is_char_boundary(window_start) {
+        window_start += 1;
+    }
+    let attr_window = &before[window_start..];
     assert!(attr_window.contains("#[tauri::command]"), "{name} must stay a #[tauri::command]");
     let open = start + format!("fn {name}(").len();
     let (mut depth, mut end) = (1i32, open);

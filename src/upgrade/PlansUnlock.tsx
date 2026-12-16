@@ -200,19 +200,19 @@ function PlansUnlockDialog({
           {DISCORD_LEVEL_DISCOUNT_LIVE ? (
             <li>
               <span className="plans-discount-name">{t("Discord level")}</span>
-              <span>{t("Up to 12% off: 3% for every 5 levels. Your Discord account must be at least 2 months old.")}</span>
+              <span>{t("A discount that grows with your level in our Discord server. Your Discord account must be at least 2 months old.")}</span>
             </li>
           ) : null}
           <li>
             <span className="plans-discount-name">{t("Loyalty")}</span>
-            <span>{t("Up to 20% off for uninterrupted PRO: 10% in the 3rd month, 15% in the 4th and 20% from the 5th on.")}</span>
+            <span>{t("A discount that grows with every month of uninterrupted PRO. The store shows the exact amount.")}</span>
           </li>
           <li>
             <span className="plans-discount-name">{t("Free keys")}</span>
             <span>{t("Invite friends with your referral link, or win one in our Discord giveaways.")}</span>
           </li>
         </ul>
-        <p className="dlg-note">{t("Discounts add up to 32% at most.")}</p>
+        <p className="dlg-note">{t("Discounts add up to a limit. The store shows what you get.")}</p>
         <div className="plans-unlock-row">
           {/* Destacado (pedido do dono, 15/11/2026): em `ghost` sumia no fundo do diálogo. */}
           <Button size="sm" variant="tinted" onClick={() => void invoke("open_discord_invite").catch(() => {})}>

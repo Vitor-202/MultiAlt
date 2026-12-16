@@ -323,18 +323,41 @@ pub(crate) fn launch_job_cpu_cap_percent(settings: &SettingsStore, pid: u32) -> 
 }
 
 /// Devolve todo cliente que o laço mexeu ao estado do launch e para.
-fn release_locked(settings: &SettingsStore, state: &mut FocusFollowState) {
+/// Devolve quantos clientes foram de fato mexidos: quem já está a toda
+/// velocidade e sem teto do perfil já está no estado do launch e não é tocado;
+/// entre um cliente mexido e o próximo há uma pausa curta (ao fechar o app, as
+/// mudanças não chegam a todos os clientes de uma vez).
+fn release_locked(settings: &SettingsStore, state: &mut FocusFollowState) -> usize {
+    let mut touched = 0;
     if !state.applied.is_empty() {
         let alive: std::collections::HashSet<u32> = get_roblox_pids().into_iter().collect();
         let pids: Vec<u32> = state.applied.keys().copied().collect();
         for pid in pids {
             let (process, cap) = release_targets(&launch_optimization_for(settings, state, pid));
+            if release_is_a_no_op(state.applied.get(&pid).copied(), &process, cap) {
+                continue;
+            }
+            if touched > 0 {
+                crate::exit_release_pause();
+            }
             apply_client_speed(pid, &process, cap, &alive);
+            touched += 1;
         }
     }
     state.running = false;
     state.applied.clear();
     state.grace_until.clear();
+    touched
+}
+
+/// O cliente já está no que a devolução aplicaria? (a toda velocidade, com a
+/// política que o launch deu e sem teto de Job para devolver)
+fn release_is_a_no_op(
+    applied: Option<ClientSpeed>,
+    process: &WindowsProcessPolicy,
+    cap: Option<Option<u32>>,
+) -> bool {
+    applied == Some(ClientSpeed::Full) && cap.is_none() && *process == full_speed_process_policy()
 }
 
 /// Uma olhada: chamada a cada segundo pelo laço de `commands/focus_follow.rs`.
@@ -373,12 +396,12 @@ pub fn focus_follow_tick(settings: &SettingsStore) {
 
 /// Ao fechar o app: devolve os clientes ao estado do launch e desmuta o que o
 /// app mutou.
-pub fn release_focus_follow(settings: &SettingsStore) {
-    {
+pub fn release_focus_follow(settings: &SettingsStore) -> (usize, usize) {
+    let followed = {
         let mut state = focus_follow_state();
-        release_locked(settings, &mut state);
-    }
-    release_live_audio();
+        release_locked(settings, &mut state)
+    };
+    (followed, release_live_audio())
 }
 
 #[cfg(test)]
@@ -555,4 +578,235 @@ mod focus_follow_tests {
 /// código que faz isso só compila com o `pro`. Pelo fonte, nas duas builds.
 #[cfg(test)]
 mod focus_follow_free_build_tests {
+}
+
+// Suspeito de 14/12/2026 (relato: ao fechar o MultiAlt, às vezes duas de seis
+// contas saem, e são contas diferentes a cada vez): a rajada de devoluções que
+// o app faz na saída em todos os clientes que ele mexeu. Aqui, seis clientes de
+// mentira (este binário de teste copiado como `RobloxPlayerBeta.exe`, cada um
+// com uma janela escondida) recebem prioridade baixa, afinidade reduzida, modo
+// eco, Job com peso e janela sem moldura; depois roda a devolução da saída com
+// as funções de produção. Sem o Roblox real. Não prova nada sobre o
+// anti-adulteração do Roblox: só que nenhuma devolução falha, mata ou
+// atropela, e que a rajada agora é uma por vez e pula quem já está normal.
+#[cfg(test)]
+mod exit_release_burst_tests {
+    use super::*;
+    use crate::{
+        CoreChoice, CoreMasks, CpuClient, CpuControl, CpuControlMonitor, CpuNotice, CpuOptions, CpuOs, WindowsCpuOs,
+        CPU_STARTUP_GRACE_MS,
+    };
+    use std::process::{Child, Command, Stdio};
+    use std::time::Duration;
+    use windows_sys::Win32::System::Threading::{
+        GetPriorityClass, OpenProcess, NORMAL_PRIORITY_CLASS, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DispatchMessageW, GetWindowLongW, PeekMessageW, TranslateMessage, GWL_STYLE, MSG,
+        PM_REMOVE, WS_CAPTION, WS_OVERLAPPEDWINDOW,
+    };
+
+    const OUT_ENV: &str = "RAM_FAKE_WINDOW_OUT";
+    const CLIENTS: usize = 6;
+
+    /// O corpo do cliente de mentira: uma janela escondida e o laço de
+    /// mensagens (sem ele, o `SetWindowPos` de outro processo travaria).
+    #[test]
+    fn fake_client_with_hidden_window() {
+        let Ok(out) = std::env::var(OUT_ENV) else { return };
+        let class = encode_wide("STATIC");
+        let title = encode_wide("fake client");
+        // SAFETY: classe do sistema; sem `WS_VISIBLE`, a janela nunca aparece.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                0, class.as_ptr(), title.as_ptr(), WS_OVERLAPPEDWINDOW, 0, 0, 300, 200,
+                std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null(),
+            )
+        };
+        assert!(!hwnd.is_null());
+        std::fs::write(&out, (hwnd as isize).to_string()).unwrap();
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(90) {
+            // SAFETY: laço de mensagens padrão da thread que criou a janela.
+            unsafe {
+                let mut msg: MSG = std::mem::zeroed();
+                while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::process::exit(0);
+    }
+
+    struct Fake {
+        child: Child,
+        hwnd: isize,
+        pid: u32,
+        affinity_before: u64,
+    }
+
+    /// O `WindowsCpuOs` de produção, só com os núcleos fixados (o PC de teste
+    /// pode não ser híbrido).
+    struct SplitCoresOs<'a>(WindowsCpuOs<'a>, CoreMasks);
+
+    impl CpuOs for SplitCoresOs<'_> {
+        fn is_roblox(&self, pid: u32) -> bool { self.0.is_roblox(pid) }
+        fn launch_control(&self, pid: u32) -> CpuControl { self.0.launch_control(pid) }
+        fn apply(&self, pid: u32, control: CpuControl) -> Result<(), String> { self.0.apply(pid, control) }
+        fn core_masks(&self) -> CoreMasks { self.1 }
+        fn apply_eco(&self, pid: u32, on: bool, base: u32) -> Result<(), String> { self.0.apply_eco(pid, on, base) }
+        fn launch_eco_mask(&self, pid: u32) -> u32 { self.0.launch_eco_mask(pid) }
+        fn affinity(&self, pid: u32) -> Option<u64> { self.0.affinity(pid) }
+        fn apply_affinity(&self, pid: u32, mask: u64) -> Result<(), String> { self.0.apply_affinity(pid, mask) }
+        fn pause_between_clients(&self) { self.0.pause_between_clients() }
+    }
+
+    fn priority_class(pid: u32) -> u32 {
+        // SAFETY: handle aberto e fechado aqui.
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            assert!(!handle.is_null(), "pid {pid} should be openable");
+            let class = GetPriorityClass(handle);
+            CloseHandle(handle);
+            class
+        }
+    }
+
+    fn has_frame(hwnd: isize) -> bool {
+        // SAFETY: janela de um processo nosso, ainda viva.
+        (unsafe { GetWindowLongW(hwnd as HWND, GWL_STYLE) } as u32) & WS_CAPTION == WS_CAPTION
+    }
+
+    #[test]
+    fn the_exit_return_reaches_six_altered_clients_one_by_one_and_none_dies() {
+        let dir = std::env::temp_dir().join(format!("ram-burst-{}-{}", std::process::id(), crate::unix_nanos()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("RobloxPlayerBeta.exe");
+        std::fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
+
+        let mut fakes: Vec<Fake> = Vec::new();
+        for n in 0..CLIENTS {
+            let out = dir.join(format!("hwnd{n}.txt"));
+            let child = Command::new(&exe)
+                .args(["--exact", "platform::windows::exit_release_burst_tests::fake_client_with_hidden_window", "--nocapture", "--test-threads=1"])
+                .env(OUT_ENV, &out)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("spawn fake client");
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let hwnd = loop {
+                if let Some(h) = std::fs::read_to_string(&out).ok().and_then(|t| t.trim().parse::<isize>().ok()) {
+                    break h;
+                }
+                assert!(Instant::now() < deadline, "fake client {n} never made its window");
+                std::thread::sleep(Duration::from_millis(50));
+            };
+            let pid = child.id();
+            let (own, system) = client_affinity(pid).expect("affinity of the fake");
+            assert!(system.count_ones() >= 2, "the test needs at least two cores");
+            fakes.push(Fake { child, hwnd, pid, affinity_before: own });
+        }
+
+        let settings_path = dir.join("settings.ini");
+        let settings = SettingsStore::new(settings_path);
+        let (own, _) = client_affinity(fakes[0].pid).unwrap();
+        let half = own.count_ones() / 2;
+        let performance = (0..64).filter(|b| own & (1u64 << b) != 0).take(half as usize).fold(0u64, |m, b| m | (1 << b));
+        let masks = CoreMasks { performance, efficiency: own & !performance, split: true };
+
+        // 1. Alterar: prioridade/memória em segundo plano (o "seguir o foco"), moldura
+        //    tirada, e Job com peso + eco + afinidade reduzida (o controle de CPU).
+        let alive: HashSet<u32> = get_roblox_pids().into_iter().collect();
+        let launch = load_optimization_profile(&settings, LaunchClientProfile::Normal);
+        {
+            let mut state = focus_follow_state();
+            for fake in &fakes {
+                assert!(alive.contains(&fake.pid), "the copy must count as a Roblox client");
+                apply_client_speed(fake.pid, &background_process_policy(&launch.process), None, &alive);
+                state.applied.insert(fake.pid, ClientSpeed::Background);
+                make_borderless(fake.hwnd as HWND, fake.pid);
+            }
+        }
+        let os = SplitCoresOs(WindowsCpuOs { settings: &settings, alive: std::cell::OnceCell::new() }, masks);
+        let clients: Vec<CpuClient> = fakes
+            .iter()
+            .enumerate()
+            .map(|(i, f)| CpuClient {
+                user_id: 9_000 + i as i64,
+                pid: f.pid,
+                desired: CpuControl::Weight(1),
+                lifted: CpuControl::Weight(1),
+                options: CpuOptions { eco: true, cores: CoreChoice::Efficiency, background_only: false },
+            })
+            .collect();
+        let mut monitor = CpuControlMonitor::default();
+        monitor.tick(&os, &clients, 1_000_000);
+        let applied = monitor.tick(&os, &clients, 1_000_000 + CPU_STARTUP_GRACE_MS);
+        assert!(
+            applied.iter().all(|n| !matches!(n, CpuNotice::Failed { .. })),
+            "the alterations themselves must work: {applied:?}"
+        );
+        for fake in &fakes {
+            assert_ne!(priority_class(fake.pid), 0);
+            assert!(!has_frame(fake.hwnd), "the window lost its frame");
+            let (now, _) = client_affinity(fake.pid).unwrap();
+            assert_ne!(now, fake.affinity_before, "the cores were reduced");
+        }
+
+        // 2. Fechar o app: as devoluções de produção, na ordem do `on_app_exit`.
+        let started = Instant::now();
+        let followed = {
+            let mut state = focus_follow_state();
+            release_locked(&settings, &mut state)
+        };
+        let frames = release_borderless_windows();
+        let released = monitor.release_all(&os);
+        let elapsed = started.elapsed();
+
+        // 3. Nada falhou, nada morreu, tudo voltou, e foi um por vez.
+        assert!(
+            released.iter().all(|n| !matches!(n, CpuNotice::Failed { .. })),
+            "no release may fail: {released:?}"
+        );
+        let cpu_touched = released.iter().map(CpuNotice::user_id).collect::<HashSet<_>>().len();
+        assert_eq!((followed, frames, cpu_touched), (CLIENTS, CLIENTS, CLIENTS));
+        for fake in &mut fakes {
+            assert!(fake.child.try_wait().unwrap().is_none(), "pid {} must still be running", fake.pid);
+            assert_eq!(priority_class(fake.pid), NORMAL_PRIORITY_CLASS, "priority back to normal");
+            assert!(has_frame(fake.hwnd), "frame back");
+            assert_eq!(client_affinity(fake.pid).unwrap().0, fake.affinity_before, "cores back");
+        }
+        let pauses = Duration::from_millis(150) * (3 * (CLIENTS as u32 - 1));
+        assert!(elapsed >= pauses, "three hooks x {} pauses: took only {elapsed:?}", CLIENTS - 1);
+
+        // 4. De novo, já no padrão: nada a devolver, nenhuma pausa.
+        let again = Instant::now();
+        let followed = {
+            let mut state = focus_follow_state();
+            release_locked(&settings, &mut state)
+        };
+        assert_eq!((followed, release_borderless_windows(), monitor.release_all(&os).len()), (0, 0, 0));
+        assert!(again.elapsed() < Duration::from_millis(150), "nothing to return must cost no pause");
+
+        for mut fake in fakes {
+            let _ = fake.child.kill();
+            let _ = fake.child.wait();
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Um cliente já a toda velocidade e sem teto não é tocado na saída.
+    #[test]
+    fn a_client_already_at_full_speed_is_skipped() {
+        let settings = SettingsStore::new(std::env::temp_dir().join(format!("ram-skip-{}.ini", crate::unix_nanos())));
+        let launch = load_optimization_profile(&settings, LaunchClientProfile::Normal);
+        let (process, cap) = release_targets(&launch);
+        assert!(release_is_a_no_op(Some(ClientSpeed::Full), &process, cap));
+        assert!(!release_is_a_no_op(Some(ClientSpeed::Background), &process, cap));
+        assert!(!release_is_a_no_op(None, &process, cap));
+        assert!(!release_is_a_no_op(Some(ClientSpeed::Full), &process, Some(Some(50))));
+    }
 }

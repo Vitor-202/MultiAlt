@@ -254,7 +254,7 @@ export const TOURS: Record<TourId, TourDefinition> = {
       {
         id: "tabs",
         title: "Three ways to stay in game",
-        description: "AFK clicks press a key so Roblox does not kick you. Recordings play back what you recorded. Auto Rejoin reopens the game on a timer.",
+        description: "AFK clicks press a key to keep the session active. Recordings play back what you recorded. Auto Rejoin reopens the game on a timer.",
         reveal: inside("afk-page", "afk-tab-clicks"),
         targets: [inside("afk-page", "afk-tabs")],
       },

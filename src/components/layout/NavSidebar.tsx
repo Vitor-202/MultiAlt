@@ -154,7 +154,7 @@ export const navSections = (): NavSectionDef[] => [
       // Acesso remoto pelo celular ou outro navegador (docs/features/phone-remote.md). PRO.
       { page: "remote", label: "Remote access", icon: Smartphone, proFeature: "phone_remote" },
       // Avisos, status ao vivo e resumo no webhook do usuário (docs/features/webhook.md).
-      { page: "discord", label: "Discord alerts", icon: BellRing, proFeature: "discord_webhook" },
+      { page: "discord", label: "Notifications", icon: BellRing, proFeature: "discord_webhook" },
     ],
   },
   {

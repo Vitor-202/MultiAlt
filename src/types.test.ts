@@ -178,28 +178,28 @@ describe("getFreshnessColor", () => {
 describe("collectGroupNames", () => {
   // Fonte compartilhada: o `allGroups` da BottomActionBar sai daqui
   // (allGroups), e agora tambem pelos campos de texto livre que viram
-  // <datalist> (GeneratorDialog, GeneratorTab). Mesma logica: valor cru de
+  // <datalist> (GeneratorDialog). Mesma logica: valor cru de
   // `Group`, "Default" para vazio, ordenado, sem repetir.
   it("dedupes groups and defaults an empty group to Default", () => {
     const accounts = [
-      makeAccount({ UserID: 1, Group: "BloxGen" }),
-      makeAccount({ UserID: 2, Group: "BloxGen" }),
+      makeAccount({ UserID: 1, Group: "Spare" }),
+      makeAccount({ UserID: 2, Group: "Spare" }),
       makeAccount({ UserID: 3, Group: "" }),
       makeAccount({ UserID: 4, Group: "Alts" }),
     ];
-    expect(collectGroupNames(accounts)).toEqual(["Alts", "BloxGen", "Default"]);
+    expect(collectGroupNames(accounts)).toEqual(["Alts", "Default", "Spare"]);
   });
 
   it("returns an empty list for no accounts", () => {
     expect(collectGroupNames([])).toEqual([]);
   });
 
-  it("is case-sensitive — 'bloxgen' and 'BloxGen' are different options", () => {
-    // Backlog: digitar "bloxgen" minusculo cria um grupo separado de "BloxGen"
+  it("is case-sensitive — 'spare' and 'Spare' are different options", () => {
+    // Backlog: digitar "spare" minusculo cria um grupo separado de "Spare"
     // porque o agrupamento e por texto literal. O datalist deve oferecer os
     // dois exatamente como estao, nao normalizar um no outro.
-    const accounts = [makeAccount({ UserID: 1, Group: "BloxGen" }), makeAccount({ UserID: 2, Group: "bloxgen" })];
-    expect(collectGroupNames(accounts)).toEqual(["BloxGen", "bloxgen"]);
+    const accounts = [makeAccount({ UserID: 1, Group: "Spare" }), makeAccount({ UserID: 2, Group: "spare" })];
+    expect(collectGroupNames(accounts)).toEqual(["Spare", "spare"]);
   });
 
   it("keeps the leading number prefix intact — must NOT run values through parseGroupName", () => {

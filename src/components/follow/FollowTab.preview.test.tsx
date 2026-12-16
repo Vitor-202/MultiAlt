@@ -148,7 +148,7 @@ describe("Follow tab — player preview", () => {
     if (hint) expect(card).toHaveTextContent(hint);
   });
 
-  it("warns that a hidden server needs a public one when Join by following is off", async () => {
+  it("warns that a hidden server needs a public one when joining through the player's profile is off", async () => {
     setInvokeHandler(backend({ get_presence: () => [{ userId: 42, userPresenceType: 2, lastLocation: "Jailbreak", rootPlaceId: 606849621, gameId: null }] }));
     await renderTab([ACCOUNT_A, ACCOUNT_B], false);
     await typeAndLeave("Builderman");

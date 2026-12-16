@@ -8,7 +8,6 @@ vi.mock("@tauri-apps/api/core", async () => (await import("../../test-utils/taur
 vi.mock("../../hooks/usePrompt", async () => (await import("../../test-utils/promptMocks")).promptModuleMock());
 
 import { ImportDialog, isAccountDataFileName } from "./ImportDialog";
-import { reloginPacing } from "../../store";
 import { setStore } from "../../test-utils/renderWithStore";
 import { invokeMock, resetTauriMocks, setInvokeMap } from "../../test-utils/tauriMocks";
 import { resetPromptMocks } from "../../test-utils/promptMocks";
@@ -444,67 +443,20 @@ describe("ImportDialog — the .txt with the accounts of the backups imports bac
   });
 });
 
-/**
- * Pedido do dono (06/12/2026): "Create in a way that lowers the chance of a
- * lock?" no import de usuário:senha. Desligada, nada muda; ligada, a pessoa
- * aperta Entrar (`pressSignIn: false`) e há uma pausa entre as contas.
- */
-describe("ImportDialog - lower the chance of a lock", () => {
-  const lines = ["alt_a:pw1", "alt_b:pw2"].join("\n");
-
-  afterEach(() => {
-    reloginPacing.gapMs = 30_000;
-  });
-
-  it("OFF: signs in by itself, as before, with no pause", async () => {
-    reloginPacing.gapMs = 5_000;
+describe("ImportDialog - username:password lines", () => {
+  it("signs each line in by itself, one browser window at a time", async () => {
     setInvokeMap({
-      get_all_settings: () => ({}),
       import_userpass: ({ username }: { username: string }) => ({ user_id: 1, name: username }),
     } as never);
     setStore({ accounts: [] });
     render(<ImportDialog open onClose={vi.fn()} defaultTab="userpass" />);
 
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: lines } });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: ["alt_a:pw1", "alt_b:pw2"].join("\n") } });
     await userEvent.click(screen.getByRole("button", { name: "Sign in and add" }));
 
     await waitFor(() => expect(screen.getByText("Added alt_b")).toBeInTheDocument());
     expect(invokeMock).toHaveBeenCalledWith("import_userpass", { username: "alt_a", password: "pw1" });
     expect(invokeMock).toHaveBeenCalledWith("import_userpass", { username: "alt_b", password: "pw2" });
-  });
-
-  it("ON: the person presses Sign in and there is a pause between accounts", async () => {
-    reloginPacing.gapMs = 400;
-    const at: number[] = [];
-    setInvokeMap({
-      get_all_settings: () => ({ Login: { ImportLowerLockRisk: "true" } }),
-      import_userpass: ({ username }: { username: string }) => {
-        at.push(Date.now());
-        return { user_id: 1, name: username };
-      },
-    } as never);
-    setStore({ accounts: [] });
-    render(<ImportDialog open onClose={vi.fn()} defaultTab="userpass" />);
-    await waitFor(() => expect(screen.getByRole("switch")).toBeChecked());
-
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: lines } });
-    await userEvent.click(screen.getByRole("button", { name: "Sign in and add" }));
-
-    await waitFor(() => expect(screen.getByText("Added alt_b")).toBeInTheDocument(), { timeout: 3000 });
-    expect(invokeMock).toHaveBeenCalledWith("import_userpass", { username: "alt_a", password: "pw1", pressSignIn: false });
-    expect(invokeMock).toHaveBeenCalledWith("import_userpass", { username: "alt_b", password: "pw2", pressSignIn: false });
-    expect(at[1] - at[0]).toBeGreaterThanOrEqual(380);
-  });
-
-  it("saves the switch under its own key", async () => {
-    setInvokeMap({ get_all_settings: () => ({}) } as never);
-    setStore({ accounts: [] });
-    render(<ImportDialog open onClose={vi.fn()} defaultTab="userpass" />);
-    await userEvent.click(screen.getByRole("switch"));
-    expect(invokeMock).toHaveBeenCalledWith("update_setting", {
-      section: "Login",
-      key: "ImportLowerLockRisk",
-      value: "true",
-    });
+    expect(screen.queryByRole("switch")).toBeNull();
   });
 });

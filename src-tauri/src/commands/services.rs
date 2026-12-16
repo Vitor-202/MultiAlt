@@ -369,7 +369,7 @@ fn plain_path(path: &std::path::Path) -> String {
 fn autoexec_dir_of(folder: &str) -> Result<std::path::PathBuf, String> {
     let folder = folder.trim().trim_matches('"').trim();
     if folder.is_empty() {
-        return Err("Choose your executor's folder first".to_string());
+        return Err("Choose your tool's folder first".to_string());
     }
     let path = std::path::Path::new(folder);
     if !path.is_absolute() {
@@ -393,7 +393,7 @@ fn autoexec_dir_of(folder: &str) -> Result<std::path::PathBuf, String> {
         .flatten()
         .map(|entry| entry.path())
         .find(|p| p.is_dir() && is_autoexec(p))
-        .ok_or_else(|| "There is no autoexec folder here. Choose the folder of your executor that has autoexec inside".to_string())?;
+        .ok_or_else(|| "There is no autoexec folder here. Choose the folder of your tool that has autoexec inside".to_string())?;
     let child_resolved = std::fs::canonicalize(&child).map_err(|e| format!("Could not read the autoexec folder: {e}"))?;
     if !is_autoexec(&child_resolved) || child_resolved.parent() != Some(resolved.as_path()) {
         return Err("This autoexec folder is a link to another folder. MultiAlt only writes inside the folder itself".to_string());
@@ -459,10 +459,9 @@ impl ScanBudget {
 
 /// Pastas `autoexec` prováveis: em cada base (AppData local e roaming, Área de
 /// Trabalho, Documentos, Downloads), as subpastas (até dois níveis) que têm uma
-/// `autoexec`, dentro do teto de `budget`. `hint` (o executor escolhido em
-/// Settings › Versions) põe primeiro as pastas com esse nome.
+/// `autoexec`, dentro do teto de `budget`.
 #[cfg(feature = "nexus")]
-fn scan_autoexec_folders(bases: &[std::path::PathBuf], hint: &str, budget: &mut ScanBudget) -> Vec<std::path::PathBuf> {
+fn scan_autoexec_folders(bases: &[std::path::PathBuf], budget: &mut ScanBudget) -> Vec<std::path::PathBuf> {
     let is_autoexec = |p: &std::path::Path| p.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("autoexec"));
     let mut found: Vec<std::path::PathBuf> = Vec::new();
     'bases: for base in bases {
@@ -484,10 +483,6 @@ fn scan_autoexec_folders(bases: &[std::path::PathBuf], hint: &str, budget: &mut 
     }
     found.sort();
     found.dedup();
-    let hint = hint.trim().to_ascii_lowercase();
-    if !hint.is_empty() {
-        found.sort_by_key(|p| !p.to_string_lossy().to_ascii_lowercase().contains(&hint));
-    }
     found.truncate(12);
     found
 }
@@ -577,8 +572,6 @@ struct NexusDiagnosisAccount {
     executor: Option<String>,
     /// O app tem um cliente do Roblox aberto para esta conta.
     client_open: bool,
-    /// O cliente abriu numa versão diferente da que o executor pede (Settings › Versions).
-    wrong_version: bool,
     /// A última recusa desta conta (senha errada, script sem nome).
     refusal: Option<nexus::websocket::RefusalReason>,
 }
@@ -591,28 +584,14 @@ struct NexusDiagnosis {
     accounts: Vec<NexusDiagnosisAccount>,
     /// Quem tentou conectar e não está na lista.
     strangers: Vec<nexus::websocket::Refusal>,
-    /// A versão que o executor pede (`canal:hash`), quando há uma mantida para ele.
-    executor_version: Option<String>,
-}
-
-/// A versão do cliente bate com a do executor? Só há o que comparar quando um
-/// executor foi escolhido e a versão dele é o padrão (`DefaultVersion`).
-#[cfg(feature = "nexus")]
-fn client_on_wrong_version(executor_version: Option<&str>, client_version: Option<&str>) -> bool {
-    // Cliente sem versão conhecida (aberto pelo protocolo, pelo Auto Rejoin ou
-    // adotado do site): não se afirma nada (portão de 8b49bed1).
-    match (executor_version, client_version) {
-        (Some(wanted), Some(opened)) => !opened.eq_ignore_ascii_case(wanted),
-        _ => false,
-    }
 }
 
 /// Quantos nomes de fora da lista o diagnóstico mostra (os mais recentes).
 #[cfg(feature = "nexus")]
 const DIAGNOSIS_STRANGERS: usize = 20;
 
-/// Para cada conta da lista: conectada (e por qual executor), cliente aberto,
-/// versão certa e última recusa; e quem tentou sem estar na lista.
+/// Para cada conta da lista: conectada (e por qual executor), cliente aberto
+/// e última recusa; e quem tentou sem estar na lista.
 #[cfg(feature = "nexus")]
 #[tauri::command]
 async fn get_nexus_diagnosis(
@@ -622,11 +601,6 @@ async fn get_nexus_diagnosis(
     let server = nexus::websocket::nexus();
     let status = server.get_status();
     let port = status.port.unwrap_or_else(|| nexus::port_or_default(settings.get_int("AccountControl", "NexusPort")));
-    let executor_version = {
-        let chosen = settings.get_string("Versions", "ExecutorName");
-        let default = settings.get_string("Versions", "DefaultVersion");
-        (!chosen.trim().is_empty() && !default.trim().is_empty()).then(|| default.trim().to_string())
-    };
     let connected = server.connected_executors();
     let refusals = server.recent_refusals();
     #[cfg(target_os = "windows")]
@@ -641,18 +615,16 @@ async fn get_nexus_diagnosis(
             #[cfg(target_os = "windows")]
             let client = user_id.and_then(|id| running_clients.iter().find(|c| c.user_id == id));
             #[cfg(target_os = "windows")]
-            let (client_open, client_version) = (client.is_some(), client.and_then(|c| c.version_id.clone()));
+            let client_open = client.is_some();
             #[cfg(not(target_os = "windows"))]
-            let (client_open, client_version): (bool, Option<String>) = {
+            let client_open = {
                 let _ = user_id;
-                (false, None)
+                false
             };
             NexusDiagnosisAccount {
                 connected: connected.contains_key(&name),
                 executor: connected.get(&name).cloned().flatten(),
                 client_open,
-                wrong_version: client_open
-                    && client_on_wrong_version(executor_version.as_deref(), client_version.as_deref()),
                 refusal: refusals.iter().find(|r| r.name.eq_ignore_ascii_case(&name)).map(|r| r.reason),
                 username: name,
             }
@@ -663,7 +635,7 @@ async fn get_nexus_diagnosis(
         .filter(|r| r.reason == nexus::websocket::RefusalReason::NotListed && !listed.contains(&r.name.to_ascii_lowercase()))
         .take(DIAGNOSIS_STRANGERS)
         .collect();
-    Ok(NexusDiagnosis { running: status.running, port, accounts: rows, strangers, executor_version })
+    Ok(NexusDiagnosis { running: status.running, port, accounts: rows, strangers })
 }
 
 /// "Test connection": conecta no Nexus como o Nexus.lua faria (com a senha de
@@ -712,10 +684,9 @@ fn probe_port(listening: Option<u16>, configured: u16) -> Result<u16, String> {
 /// Pastas `autoexec` achadas neste PC, para o Setup sugerir.
 #[cfg(feature = "nexus")]
 #[tauri::command]
-async fn find_executor_autoexec_folders(settings: tauri::State<'_, SettingsStore>) -> Result<Vec<String>, String> {
-    let hint = settings.get_string("Versions", "ExecutorName");
+async fn find_executor_autoexec_folders() -> Result<Vec<String>, String> {
     off_main_thread(move || {
-        scan_autoexec_folders(&autoexec_scan_bases(), &hint, &mut ScanBudget::standard())
+        scan_autoexec_folders(&autoexec_scan_bases(), &mut ScanBudget::standard())
             .iter()
             .map(|p| plain_path(p))
             .collect()
@@ -911,7 +882,7 @@ fn find_executor_autoexec_folders() -> Vec<String> {
 #[cfg(not(feature = "nexus"))]
 #[tauri::command]
 fn get_nexus_diagnosis() -> serde_json::Value {
-    serde_json::json!({ "running": false, "port": 0, "accounts": [], "strangers": [], "executor_version": null })
+    serde_json::json!({ "running": false, "port": 0, "accounts": [], "strangers": [] })
 }
 
 #[cfg(not(feature = "nexus"))]
@@ -1435,14 +1406,13 @@ mod nexus_autoexec_tests {
     }
 
     #[test]
-    fn the_scan_finds_folders_with_autoexec_one_or_two_levels_down_and_puts_the_hint_first() {
+    fn the_scan_finds_folders_with_autoexec_one_or_two_levels_down() {
         let base = temp("scan");
         std::fs::create_dir_all(base.join("Zeta").join("autoexec")).unwrap();
         std::fs::create_dir_all(base.join("Volt-v2").join("Volt").join("autoexec")).unwrap();
         std::fs::create_dir_all(base.join("Nothing").join("bin")).unwrap();
-        let found = scan_autoexec_folders(&[base.clone(), base.join("missing")], "volt", &mut ScanBudget::standard());
+        let found = scan_autoexec_folders(&[base.clone(), base.join("missing")], &mut ScanBudget::standard());
         assert_eq!(found.len(), 2, "{found:?}");
-        assert!(found[0].to_string_lossy().contains("Volt"), "the chosen executor first: {found:?}");
         assert!(found.iter().all(|p| p.ends_with("autoexec")));
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -1455,13 +1425,13 @@ mod nexus_autoexec_tests {
             std::fs::create_dir_all(base.join(format!("Dir{i:02}")).join("autoexec")).unwrap();
         }
         let mut small = ScanBudget { listings_left: 5, entries_per_listing: 300, deadline: std::time::Instant::now() + std::time::Duration::from_secs(5) };
-        let found = scan_autoexec_folders(&[base.clone()], "", &mut small);
+        let found = scan_autoexec_folders(&[base.clone()], &mut small);
         assert_eq!(small.listings_left, 0);
         assert_eq!(found.len(), 4, "one listing for the base, four for its folders: {found:?}");
         let mut late = ScanBudget { listings_left: 1_000, entries_per_listing: 300, deadline: std::time::Instant::now() };
-        assert!(scan_autoexec_folders(&[base.clone()], "", &mut late).is_empty(), "out of time: nothing more");
+        assert!(scan_autoexec_folders(&[base.clone()], &mut late).is_empty(), "out of time: nothing more");
         let mut narrow = ScanBudget { listings_left: 1_000, entries_per_listing: 3, deadline: std::time::Instant::now() + std::time::Duration::from_secs(5) };
-        assert_eq!(scan_autoexec_folders(&[base.clone()], "", &mut narrow).len(), 3, "each listing reads at most 3 entries");
+        assert_eq!(scan_autoexec_folders(&[base.clone()], &mut narrow).len(), 3, "each listing reads at most 3 entries");
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -1521,20 +1491,10 @@ mod nexus_autoexec_tests {
     }
 }
 
-// Ideia 76 (02/12/2026): o diagnóstico do Setup compara a versão do cliente
-// com a que o executor pede.
+// O diagnóstico do Setup (ideia 76, 02/12/2026; sem comparação de versão desde 14/12/2026).
 #[cfg(all(test, feature = "nexus"))]
 mod nexus_diagnosis_tests {
     use super::*;
-
-    #[test]
-    fn the_version_only_matters_when_the_executor_has_one_kept() {
-        assert!(!client_on_wrong_version(None, None));
-        assert!(!client_on_wrong_version(None, Some("LIVE:version-a")));
-        assert!(!client_on_wrong_version(Some("LIVE:version-a"), Some("live:VERSION-A")));
-        assert!(client_on_wrong_version(Some("LIVE:version-a"), Some("LIVE:version-b")));
-        assert!(!client_on_wrong_version(Some("LIVE:version-a"), None), "unknown version: nothing is claimed");
-    }
 
     #[test]
     fn the_test_uses_the_configured_port_and_says_when_the_server_listens_on_another() {

@@ -68,7 +68,7 @@ describe("NexusPage — identidade", () => {
 
   it("says what it is for in a subtitle, not in the title", () => {
     renderDialog();
-    const subtitle = screen.getByText("Control your accounts in game through your script executor");
+    const subtitle = screen.getByText("Connect other tools and automations to MultiAlt");
     expect(subtitle.tagName).not.toMatch(/^H[12]$/);
   });
 });
@@ -84,10 +84,10 @@ describe("NexusPage — o Setup explica o pré-requisito", () => {
     expect(screen.getByRole("button", { name: "Setup" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("says it works through the executor the person already has and that the app only listens", async () => {
+  it("says it connects other tools and automations and that the app only listens", async () => {
     renderDialog();
-    expect(await screen.findByText(/script executor you already use/i)).toBeInTheDocument();
-    expect(screen.getByText(/doesn't inject anything/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Connect your own scripts/i)).toBeInTheDocument();
+    expect(screen.getByText(/only listens on your PC/i)).toBeInTheDocument();
   });
 
   it("names the WebSocket requirement among the reasons an account does not connect", async () => {
@@ -106,9 +106,9 @@ describe("NexusPage — o Setup explica o pré-requisito", () => {
 
   it("puts the Save Nexus.lua button in the step that says where the file goes", async () => {
     renderDialog();
-    await openStep("Put Nexus.lua in your executor");
+    await openStep("Put Nexus.lua in your automation tool");
     expect(screen.getByRole("button", { name: "Save Nexus.lua" })).toBeInTheDocument();
-    expect(screen.getByText(/Copy the file into your executor's autoexec folder/i)).toBeInTheDocument();
+    expect(screen.getByText(/Copy the file into your tool's autoexec folder/i)).toBeInTheDocument();
   });
 
   /**
@@ -122,7 +122,7 @@ describe("NexusPage — o Setup explica o pré-requisito", () => {
       return [];
     });
     const { store } = renderDialog();
-    await openStep("Put Nexus.lua in your executor");
+    await openStep("Put Nexus.lua in your automation tool");
 
     await userEvent.click(screen.getByRole("button", { name: "Save Nexus.lua" }));
     await waitFor(() =>
@@ -136,7 +136,7 @@ describe("NexusPage — o Setup explica o pré-requisito", () => {
       if (cmd === "get_nexus_status") return { running: false, port: null, connected_count: 0 };
       return [];
     });
-    await openStep("Put Nexus.lua in your executor");
+    await openStep("Put Nexus.lua in your automation tool");
     await userEvent.click(screen.getByRole("button", { name: "Save Nexus.lua again" }));
     await waitFor(() =>
       expect(store.addToast).toHaveBeenCalledWith(expect.stringMatching(/Não foi possível|Could not|failed/i))
@@ -154,7 +154,7 @@ describe("NexusPage — o Setup explica o pré-requisito", () => {
       return [];
     });
     const { store } = renderDialog();
-    await openStep("Put Nexus.lua in your executor");
+    await openStep("Put Nexus.lua in your automation tool");
 
     await userEvent.click(screen.getByRole("button", { name: "Save Nexus.lua" }));
     await waitFor(() => expect(store.addToast).toHaveBeenCalled());
@@ -341,8 +341,7 @@ describe("NexusPage — the diagnosis on the Control tab", () => {
           return {
             running: true,
             port: 5242,
-            executor_version: null,
-            accounts: [{ username: "alice", connected: false, executor: null, client_open: false, wrong_version: false, refusal: null }],
+            accounts: [{ username: "alice", connected: false, executor: null, client_open: false, refusal: null }],
             strangers: [],
           };
         case "get_nexus_elements":

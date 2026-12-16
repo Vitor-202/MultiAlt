@@ -5,6 +5,7 @@ import { AlertCircle, CircleArrowUp, Download, Loader2, RefreshCw } from "lucide
 import { useStore } from "../../store";
 import { useTr } from "../../i18n/text";
 import { useModalClose } from "../../hooks/useModalClose";
+import { PRO_COMPILED } from "../../upgrade/compiledEdition";
 import { REPO_API_URL, REPO_URL } from "../../repo";
 import { notesForUpdateDialog, releaseKindOf, type ReleaseKind } from "../../releaseNotes";
 import { UPDATE_HANDOFF_KEY, writeUpdateHandoff } from "../../updateHandoff";
@@ -132,6 +133,13 @@ export function UpdateDialog() {
   const version = updateInfo?.version ?? "";
   const currentVersion = updateInfo?.currentVersion ?? "";
   const body = updateInfo?.body ?? "";
+  // A atualização vem do servidor da PRO (o exe é PRO e não está instalando a
+  // edição grátis por cima): o corpo do manifesto são as notas completas da
+  // PRO (`publish:pro --notes`) e é o texto final. Nunca completar com a release
+  // nem com os commits do repositório aberto: trocaria o texto da PRO pelo da
+  // grátis. A build grátis nunca entra aqui (`PRO_COMPILED` é falso na
+  // compilação e o ramo morre).
+  const proManifestNotes = PRO_COMPILED && updateInfo?.toFreeEdition !== true;
 
   // Fechou: tudo volta ao começo.
   useEffect(() => {
@@ -153,7 +161,7 @@ export function UpdateDialog() {
     const manifestKind = body.trim() ? releaseKindOf(body) : null;
     setNotes(fromManifest);
     setKind(manifestKind);
-    if (!version || !currentVersion) return;
+    if (proManifestNotes || !version || !currentVersion) return;
 
     const controller = new AbortController();
     let current = true;
@@ -196,7 +204,7 @@ export function UpdateDialog() {
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [updateDialogOpen, version, currentVersion, body]);
+  }, [updateDialogOpen, version, currentVersion, body, proManifestNotes]);
 
   // Progresso do download, só enquanto baixa.
   useEffect(() => {

@@ -31,7 +31,7 @@ describe("Create Accounts in the free build", () => {
     const open = vi.spyOn(upgrade, "openUpgradeDialog");
     render(<Toolbar />);
     await userEvent.click(screen.getByRole("button", { name: /^Add/ }));
-    const entry = screen.getByRole("button", { name: /^Create Accounts/ });
+    const entry = screen.getByRole("button", { name: /^Fill sign-up form/ });
     expect(within(entry).getByTestId("pro-badge")).toBeInTheDocument();
     await userEvent.click(entry);
     expect(open).toHaveBeenCalledWith("account_creator");
@@ -42,7 +42,7 @@ describe("Create Accounts in the free build", () => {
     const store = setStore({ accounts: [makeAccount({ UserID: 1 })] });
     const open = vi.spyOn(upgrade, "openUpgradeDialog");
     render(<AddAccountDialog open onClose={() => {}} />);
-    const entry = screen.getByRole("button", { name: /^Create Accounts/ });
+    const entry = screen.getByRole("button", { name: /^Fill sign-up form/ });
     expect(within(entry).getByTestId("pro-badge")).toBeInTheDocument();
     await userEvent.click(entry);
     expect(open).toHaveBeenCalledWith("account_creator");

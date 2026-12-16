@@ -266,7 +266,7 @@ function NexusPageBody({ onLeave }: { onLeave: () => void }) {
   return (
     <PageShell
       title={t("Nexus")}
-      description={t("Control your accounts in game through your script executor")}
+      description={t("Connect other tools and automations to MultiAlt")}
       dataTour="nexus-page"
       onLeave={onLeave}
       bodyClassName={tab === "control" ? "flex overflow-hidden" : "nx-pane"}
@@ -1417,7 +1417,7 @@ function SettingsTab({
 /* ------------------------------------------------------------------ */
 
 const CLIENT_COMMANDS: Array<[ReactNode, string]> = [
-  [<code key="execute" className="nx-code">execute &lt;script&gt;</code>, "Run a Lua script on the clients"],
+  [<code key="execute" className="nx-code">execute &lt;script&gt;</code>, "Run a Lua automation on the clients"],
   [<code key="teleport" className="nx-code">teleport &lt;placeId&gt; [jobId]</code>, "Teleport to a place"],
   [<code key="rejoin" className="nx-code">rejoin</code>, "Rejoin the same server"],
   [

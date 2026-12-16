@@ -243,13 +243,13 @@ export function AccountsTab({ s }: { s: UseSettingsReturn }) {
       <SettingsGroup id="accounts-login-browser" title={t("Login browser")}>
       <Toggle
         label="Keep browser data between uses"
-        description="Off by default: every login, account creation and account opened in the browser starts in a clean profile, and nothing is kept once the window closes. On, the browser keeps its profile so Roblox trusts this device more and asks for fewer captchas, but every account goes through the same profile."
+        description="Off by default: every login, account creation and account opened in the browser starts in a clean profile, and nothing is kept once the window closes. On, the browser keeps its profile between sign-ins (cookies and site choices), but every account goes through the same profile."
         checked={s.getBool("Login", "PersistentProfile")}
         onChange={(on) => s.setBool("Login", "PersistentProfile", on)}
       />
       <Toggle
-        label="Reduce automation signals"
-        description="Hide browser automation flags Roblox can detect during login. Helps lower captcha prompts but is not a complete solution"
+        label="Hide automation markers"
+        description="Hides the flags that mark the login browser as software-controlled, such as navigator.webdriver."
         checked={s.get("Login", "StealthMode", "true") !== "false"}
         onChange={(on) => s.setBool("Login", "StealthMode", on)}
       />

@@ -246,9 +246,4 @@ describe("formatWhatsNew (Now free)", () => {
     expect(classifyWhatsNew("- Now free: Avatars\n- Fixed: a")).toBe("mixed");
     expect(classifyWhatsNew("- Now free: Avatars")).toBe("feature");
   });
-
-  it("the release body puts the block first", () => {
-    const yaml = readFileSync(".github/workflows/release-v4.yml", "utf8");
-    expect(yaml).toContain("formatWhatsNew(whatsNewSection(");
-  });
 });

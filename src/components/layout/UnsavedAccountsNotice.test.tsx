@@ -52,6 +52,41 @@ describe("UnsavedAccountsNotice", () => {
     expect(notice).toHaveTextContent("Typed123");
   });
 
+  it("says a possible account may exist and how to try it", () => {
+    renderWithStore(<UnsavedAccountsNotice />, {
+      unsavedAccounts: [lost({ possible: true, userId: null, rescueFile: null, rescueError: "access denied" })],
+    });
+    const notice = screen.getByRole("alert");
+    expect(notice).toHaveTextContent(/may exist on Roblox/);
+    expect(notice).toHaveTextContent(/Import with user:pass/);
+    expect(notice).toHaveTextContent("Typed123");
+  });
+
+  it("does not call a possible account created, nor send it to the cookie import", () => {
+    renderWithStore(<UnsavedAccountsNotice />, {
+      unsavedAccounts: [lost({ possible: true, userId: null })],
+    });
+    const notice = screen.getByRole("alert");
+    expect(notice).not.toHaveTextContent(/were created on Roblox/);
+    expect(notice).not.toHaveTextContent(/Import with cookies/);
+    expect(notice).toHaveTextContent(/may or may not exist/);
+  });
+
+  it("uses a neutral header when only some of the accounts are possible ones", () => {
+    renderWithStore(<UnsavedAccountsNotice />, {
+      unsavedAccounts: [lost({ possible: true, userId: null }), lost()],
+    });
+    const notice = screen.getByRole("alert");
+    expect(notice).not.toHaveTextContent(/were created on Roblox/);
+    expect(notice).toHaveTextContent(/Import with cookies/);
+    expect(notice).toHaveTextContent(/Import with user:pass/);
+  });
+
+  it("says nothing about a possible account for an account that was created", () => {
+    renderWithStore(<UnsavedAccountsNotice />, { unsavedAccounts: [lost()] });
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/may exist on Roblox/);
+  });
+
   it("copies username and password of each account", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });

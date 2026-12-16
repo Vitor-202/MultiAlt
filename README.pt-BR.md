@@ -1,7 +1,7 @@
 [English](README.md) | **Português**
 
 # MultiAlt — Roblox Account Manager
-![MultiAlt: todas as contas do Roblox numa lista, com as verificações da conta ao lado](Images/screens/accounts.png)
+![MultiAlt (Roblox Account Manager): todas as contas do Roblox numa lista, com as verificações da conta ao lado](Images/screens/accounts.png)
 
 <p align="center">
   <a href="https://multialt.net/get/readme/"><img src="Images/download-button-pt.svg" alt="Baixar para Windows (instalador .msi)" width="380"></a>
@@ -13,7 +13,7 @@
 
 [![Total Downloads](https://img.shields.io/endpoint?url=https://api.multialt.net/badge/downloads.json&label=Total%20Downloads&color=2ea043)](https://github.com/luanmacea/MultiAlt/releases) [![Latest Release Downloads](https://img.shields.io/github/downloads/luanmacea/MultiAlt/latest/total?label=Latest%20Release%20Downloads&color=1f6feb)](https://github.com/luanmacea/MultiAlt/releases/latest) [![Latest Release](https://img.shields.io/github/v/release/luanmacea/MultiAlt?include_prereleases&label=Latest%20Release&color=e36209)](https://github.com/luanmacea/MultiAlt/releases/latest) [![GitHub stars](https://img.shields.io/github/stars/luanmacea/MultiAlt?style=social)](https://github.com/luanmacea/MultiAlt/stargazers)
 
-**O gerenciador de várias contas Roblox feito para a melhor experiência de uso, e um sucessor mantido do Roblox Account Manager (RAM) original**, sem vínculo nem aval dos autores dele. Todas as suas contas Roblox num lugar só, quantos clientes do Roblox você quiser abertos ao mesmo tempo e suas alts sem nunca precisar deslogar — com Auto Rejoin, anti-AFK, busca de servidor, entrada no servidor de amigos, contas criptografadas e muito mais.
+**O gerenciador de várias contas Roblox feito para a melhor experiência de uso, e um sucessor mantido do Roblox Account Manager (RAM) original**, sem vínculo nem aval dos autores dele. Todas as suas contas Roblox num lugar só, quantos clientes do Roblox você quiser abertos ao mesmo tempo e suas alts sem nunca precisar deslogar — com Auto Rejoin, modo AFK, busca de servidor, entrada no servidor de amigos, contas criptografadas e muito mais.
 
 *O MultiAlt começou como um fork do [Roblox Account Manager](https://github.com/ic3w0lf22/Roblox-Account-Manager), criado por ic3w0lf22, e foi reescrito desde então. Sem vínculo nem aval dos autores dele.*
 
@@ -41,7 +41,7 @@ Baixe só deste repositório. Os arquivos `zz-…sig` da [página da release](ht
 | Funcionalidade | O que faz |
 | :--- | :--- |
 | Várias formas de adicionar | Login pelo navegador, cookie, `usuario:senha`, `usuario:senha:cookie`, arrastar um cookie para a lista, ou importar o `AccountData.json` do RAM antigo |
-| Criador de contas | **PRO.** Cria contas no navegador embutido: o app preenche nome, senha, data e gênero, você só resolve o CAPTCHA. Prefixo de nome para o lote inteiro |
+| Preenchimento de cadastro | **PRO.** Preenche o cadastro do Roblox no navegador embutido: o app coloca nome, senha, data e gênero, e você resolve o CAPTCHA e verifica a conta. Prefixo de nome para o lote inteiro |
 | Contas criptografadas | As contas ficam sempre criptografadas no disco — com a sua senha, ou com uma chave do aparelho se você não definir uma. "Lembrar senha" opcional |
 | Grupos e ordem | Arrastar e soltar, grupos, ordem manual que sobrevive a fechar o app, alias de até 240 caracteres, descrição, campos livres |
 | Status ao vivo | Quem está online, em jogo ou no Studio, qual sessão expirou e quais contas estão paradas há 20+ dias |
@@ -72,11 +72,11 @@ Baixe só deste repositório. Os arquivos `zz-…sig` da [página da release](ht
 | :--- | :--- |
 | Reconexão automática | A conta que cai volta sozinha para o mesmo jogo — e o mesmo servidor privado. Liga para todas as contas ou por conta |
 | Auto Rejoin | Mantém suas alts num servidor: a cada N minutos cada alt é fechada e relançada, e as contas main ficam abertas e nunca são reiniciadas |
-| AFK mode (anti-AFK) | Manda uma tecla **ou um clique** para a janela de cada conta a cada poucos minutos para ninguém ser kickado por inatividade — sem rejoin, sem perder progresso. Ponto do clique marcado uma vez para todas ou por conta |
+| Modo AFK | Manda uma tecla **ou um clique** para a janela de cada conta a cada poucos minutos para manter cada sessão ativa enquanto você está ausente — sem rejoin, sem perder progresso. Ponto do clique marcado uma vez para todas ou por conta |
 | Watcher | Avisa quando uma janela do Roblox para de responder, e fecha o cliente que perdeu a conexão, ficou sem memória ou mudou de título (detecção de beta) |
 | PC acordado | O PC não entra em suspensão enquanto o Modo AFK, o Auto Rejoin ou a reconexão automática estão rodando |
 | Otimização | Limite de FPS, gráficos, tamanho de janela, prioridade do processo, EcoQoS, limites de CPU/memória e FastFlags — um perfil para jogar normal e perfis separados para mains e alts do Auto Rejoin |
-| Isolamento pré-launch | Limpa cache, rastros no registro, MachineGuid e MAC antes de cada launch para uma conta não herdar a sessão da outra (Windows, só com nenhum cliente aberto) |
+| Isolamento pré-launch | Limpa o cache e os logs do Roblox antes de cada launch e pode trocar o MachineGuid e o MAC do PC, com backup para restaurar, para manter as contas separadas (Windows, só com nenhum cliente aberto) |
 | Scripts | Automação em JavaScript dentro do gerenciador (isolada, com permissões por script) pela API `ram.*` |
 | API Web local / Nexus | API HTTP local e servidor WebSocket para ferramentas externas e o `Nexus.lua` (não vem no instalador padrão) |
 
@@ -90,14 +90,14 @@ Baixe só deste repositório. Os arquivos `zz-…sig` da [página da release](ht
 
 # FAQ
 
-**Por que é detectado como vírus?**
-O app não tem assinatura de código, e ferramentas que abrem processos de jogo são falso positivo comum nos modelos de aprendizado de máquina dos antivírus. Toda release é escaneada no VirusTotal e no Windows Defender, e o `.msi` sai limpo. O código é público (Rust + Tauri) — você pode auditar e compilar você mesmo. Baixe só das releases oficiais do GitHub.
+**O download é seguro?**
+Toda release é verificada no VirusTotal. O código é público (Rust + Tauri) — você pode auditar e compilar você mesmo. Baixe só das releases oficiais do GitHub.
 
 **Como ativo o Multi Roblox?**
 Settings → `General` → `Multi Roblox` (com o Roblox fechado).
 
 **Por que o Multi Roblox vem desativado?**
-A Byfron já declarou que múltiplos clientes podem ser vistos como comportamento suspeito — ative por sua conta e risco.
+O Roblox pode tratar vários clientes ao mesmo tempo de forma diferente do jogo normal, então ele fica desligado até você ligar.
 
 **Posso ser banido por usar isso?**
 Não viola os Termos de Serviço do Roblox, mas alguns jogos proíbem alts — confira as regras do jogo antes.
@@ -132,12 +132,12 @@ O primeiro `tauri dev`/`tauri build` compila todas as crates Rust do zero e pode
 Fotos do app com contas de teste. Clique numa para ver em tamanho real.
 
 <table>
-  <tr><td width="50%"><a href="Images/screens/accounts.png"><img src="Images/screens/accounts.png" alt="Contas"></a><br><sub><b>Contas</b></sub></td><td width="50%"><a href="Images/screens/choose-game.png"><img src="Images/screens/choose-game.png" alt="Escolher jogo"></a><br><sub><b>Escolher jogo</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/servers.png"><img src="Images/screens/servers.png" alt="Servidores"></a><br><sub><b>Servidores</b></sub></td><td width="50%"><a href="Images/screens/session.png"><img src="Images/screens/session.png" alt="Sessão"></a><br><sub><b>Sessão</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/afk-clicks.png"><img src="Images/screens/afk-clicks.png" alt="Cliques AFK"></a><br><sub><b>Cliques AFK</b></sub></td><td width="50%"><a href="Images/screens/auto-rejoin.png"><img src="Images/screens/auto-rejoin.png" alt="Auto Rejoin"></a><br><sub><b>Auto Rejoin</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/windows.png"><img src="Images/screens/windows.png" alt="Janelas"></a><br><sub><b>Janelas</b></sub></td><td width="50%"><a href="Images/screens/live.png"><img src="Images/screens/live.png" alt="MultiAlt Live"></a><br><sub><b>MultiAlt Live</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/overlay.png"><img src="Images/screens/overlay.png" alt="Overlay"></a><br><sub><b>Overlay</b></sub></td><td width="50%"><a href="Images/screens/discord.png"><img src="Images/screens/discord.png" alt="Avisos no Discord"></a><br><sub><b>Avisos no Discord</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/scripts.png"><img src="Images/screens/scripts.png" alt="Scripts"></a><br><sub><b>Scripts</b></sub></td><td width="50%"><a href="Images/screens/groups.png"><img src="Images/screens/groups.png" alt="Grupos"></a><br><sub><b>Grupos</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/avatars.png"><img src="Images/screens/avatars.png" alt="Avatares"></a><br><sub><b>Avatares</b></sub></td><td width="50%"><a href="Images/screens/theme.png"><img src="Images/screens/theme.png" alt="Tema"></a><br><sub><b>Tema</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/settings.png"><img src="Images/screens/settings.png" alt="Configurações"></a><br><sub><b>Configurações</b></sub></td><td width="50%"></td></tr>
+  <tr><td width="50%"><a href="Images/screens/accounts.png"><img src="Images/screens/accounts.png" alt="MultiAlt (Roblox Account Manager): Contas"></a><br><sub><b>Contas</b></sub></td><td width="50%"><a href="Images/screens/choose-game.png"><img src="Images/screens/choose-game.png" alt="MultiAlt (Roblox Account Manager): Escolher jogo"></a><br><sub><b>Escolher jogo</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/servers.png"><img src="Images/screens/servers.png" alt="MultiAlt (Roblox Account Manager): Servidores"></a><br><sub><b>Servidores</b></sub></td><td width="50%"><a href="Images/screens/session.png"><img src="Images/screens/session.png" alt="MultiAlt (Roblox Account Manager): Sessão"></a><br><sub><b>Sessão</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/afk-clicks.png"><img src="Images/screens/afk-clicks.png" alt="MultiAlt (Roblox Account Manager): Cliques AFK"></a><br><sub><b>Cliques AFK</b></sub></td><td width="50%"><a href="Images/screens/auto-rejoin.png"><img src="Images/screens/auto-rejoin.png" alt="MultiAlt (Roblox Account Manager): Auto Rejoin"></a><br><sub><b>Auto Rejoin</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/windows.png"><img src="Images/screens/windows.png" alt="MultiAlt (Roblox Account Manager): Janelas"></a><br><sub><b>Janelas</b></sub></td><td width="50%"><a href="Images/screens/live.png"><img src="Images/screens/live.png" alt="MultiAlt (Roblox Account Manager): MultiAlt Live"></a><br><sub><b>MultiAlt Live</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/overlay.png"><img src="Images/screens/overlay.png" alt="MultiAlt (Roblox Account Manager): Overlay"></a><br><sub><b>Overlay</b></sub></td><td width="50%"><a href="Images/screens/discord.png"><img src="Images/screens/discord.png" alt="MultiAlt (Roblox Account Manager): Avisos no Discord"></a><br><sub><b>Avisos no Discord</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/scripts.png"><img src="Images/screens/scripts.png" alt="MultiAlt (Roblox Account Manager): Scripts"></a><br><sub><b>Scripts</b></sub></td><td width="50%"><a href="Images/screens/groups.png"><img src="Images/screens/groups.png" alt="MultiAlt (Roblox Account Manager): Grupos"></a><br><sub><b>Grupos</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/avatars.png"><img src="Images/screens/avatars.png" alt="MultiAlt (Roblox Account Manager): Avatares"></a><br><sub><b>Avatares</b></sub></td><td width="50%"><a href="Images/screens/theme.png"><img src="Images/screens/theme.png" alt="MultiAlt (Roblox Account Manager): Tema"></a><br><sub><b>Tema</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/settings.png"><img src="Images/screens/settings.png" alt="MultiAlt (Roblox Account Manager): Configurações"></a><br><sub><b>Configurações</b></sub></td><td width="50%"></td></tr>
 </table>

@@ -85,11 +85,12 @@ describe("AccountFieldsDialog — gravar sem depender do Enter", () => {
   });
 
   it("editar o valor e clicar no fundo grava", async () => {
-    const { store, onClose, view } = renderDialog();
+    const { store, onClose } = renderDialog();
     const value = screen.getByPlaceholderText("Value");
     await userEvent.clear(value);
     await userEvent.type(value, "backdrop");
-    const backdrop = view.container.firstElementChild as HTMLElement;
+    // O fundo é a camada montada no <body> (ModalPortal), não filha do container do teste.
+    const backdrop = document.querySelector(".modal-layer") as HTMLElement;
     fireEvent.mouseDown(backdrop);
     fireEvent.click(backdrop);
 
