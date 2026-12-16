@@ -48,11 +48,11 @@ export function JoinByFollowingToggle({ className = "" }: { className?: string }
       <span aria-hidden="true" data-on={on} className="ui-switch" />
       <span className="min-w-0">
         <span id={`${id}-label`} className="ui-label block">
-          {t("Join by following the player (helps avoid CAPTCHA)")}
+          {t("Join through the player's profile")}
         </span>
         <span id={`${id}-hint`} className="ui-hint block">
           {t(
-            "Joins the way the old Roblox Account Manager did: Roblox puts the account in the player's server by itself. Asking for the exact server can make Roblox show alts a CAPTCHA. Turn it off to ask for the exact server."
+            "Joins the way the Roblox website does: Roblox puts the account in the player's server by itself. Turn it off to ask for the exact server."
           )}
         </span>
       </span>

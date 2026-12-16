@@ -32,11 +32,6 @@ const FAQ: Array<{ title: string; description: string }> = [
     description: "Open the Console page for the step-by-step launch log, or press Check what's wrong on the red bar.",
   },
   {
-    title: "Why did Roblox lock my account?",
-    description:
-      "Roblox locks accounts that look automated on its own, mostly new ones. To lower the chance: create few accounts a day and wait a few minutes between them; do not use a VPN or proxy to create or play; use different names and passwords for each account; let new accounts get a few days of normal use before opening many at once; use each account only on this PC. If one gets locked, unlock it on roblox.com with the verification. If it fails, wait a few days before trying again. Adding an email or phone does not unlock it.",
-  },
-  {
     title: "How do I change how the app looks?",
     description: "Open the Theme page: ready-made looks, accent colour, fonts, animations and effects.",
   },

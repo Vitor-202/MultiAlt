@@ -330,7 +330,7 @@ pub async fn pick_server(
 // ---------------------------------------------------------------------------
 //
 // A escolha acima roda UMA vez, antes da fila. Um lote de 15 contas leva
-// minutos para abrir (intervalo anti-captcha + espera de entrar no jogo), e
+// minutos para abrir (intervalo de espaçamento + espera de entrar no jogo), e
 // nesse tempo estranhos entram no servidor: a partir da 6ª conta o cliente
 // abria num servidor lotado e ficava na tela de carregamento. E quando nenhum
 // servidor cabia o lote inteiro, todas iam para o que tinha mais vagas, mesmo

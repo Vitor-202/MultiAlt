@@ -73,8 +73,8 @@ fn fallback_common_base_url() -> String {
 // A build atual vem do clientsettings (os mesmos hosts do launch) e a lista
 // com número e data vem do `DeployHistory.txt` do CDN do setup. Desde
 // 17/03/2026 o Roblox publica `version-hidden` no lugar do hash: essas builds
-// aparecem com número e data e sem hash (sem instalar). Os hashes delas só vêm
-// da lista de terceiros, e só pelo botão (`third_party_versions.rs`).
+// aparecem com número e data e sem hash (sem instalar). O app não busca esses
+// hashes em outro lugar: a build fica listada e sem instalar.
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1858,8 +1858,8 @@ mod b04_decision_win_versions_tests {
 mod b04_win_versions_contract_tests;
 
 // Decisão do dono (09/12/2026): a lista de versões vem só do Roblox
-// (clientsettings e DeployHistory.txt). A lista de terceiros só é procurada
-// quando a pessoa pede (`third_party_versions.rs`).
+// (clientsettings e DeployHistory.txt). Desde 14/12/2026 não há lista de
+// terceiros no app.
 #[cfg(test)]
 mod official_catalog_tests {
     use super::*;
@@ -2045,6 +2045,6 @@ New WindowsPlayer version-hidden at 12/7/2026 12:27:11 PM, file version: 0, 750,
         assert!(body.contains("production_version_urls()"), "{body}");
         // Nada de terceiros em versions.rs: nem constante, nem host.
         assert!(!production.to_ascii_lowercase().contains("weao"), "a third-party name is left in versions.rs");
-        assert!(!production.contains("THIRD_PARTY_PAST_URL") && !production.contains("THIRD_PARTY_EXECUTORS_URL"), "a third-party constant is used by versions.rs");
+        assert!(!production.contains("THIRD_PARTY_PAST_URL"), "a third-party constant is used by versions.rs");
     }
 }

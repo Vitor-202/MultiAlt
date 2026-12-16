@@ -13,6 +13,7 @@ use crate::api::cookie_rotation::SendNoting;
 use crate::api::{endpoints, http_client};
 use reqwest::header::{CONTENT_TYPE, COOKIE, LOCATION, REFERER};
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
 const FORM_CONTENT: &str = "application/x-www-form-urlencoded";
 const JSON_CONTENT: &str = "application/json";
@@ -443,31 +444,136 @@ pub fn is_plain_ticket_refusal(error: &str) -> bool {
     error.contains("Failed to get authentication ticket (status 403)") && !is_account_moderated_error(error)
 }
 
-/// O ticket que o cliente do Roblox usa para entrar no jogo.
-///
-/// Um 403 que devolve **outro** `x-csrf-token` (o token girou entre os dois
-/// pedidos) é pedido de novo uma vez com o token novo. Nada aqui renova a
-/// sessão: o refresh derruba as outras sessões da conta.
-pub async fn get_auth_ticket(security_token: &str) -> Result<String, String> {
-    let csrf = get_csrf_token(security_token).await?;
+/// Busca o `clientAssertion` que o site do Roblox manda junto do pedido do
+/// ticket (`GET /v1/client-assertion/`). Opaco, emitido pelo servidor e
+/// buscado de novo a cada ticket (o fato de mudar a cada chamada não importa:
+/// nunca é guardado). **Nunca falha o launch:** qualquer problema (rede,
+/// status, corpo ilegível) devolve `None` e o ticket sai pelo método antigo.
+/// O valor não vai para log nem para erro.
+async fn fetch_client_assertion(security_token: &str) -> Option<String> {
+    let url = format!("{}/v1/client-assertion/", endpoints::host("auth"));
+    let request = as_account(build_client().get(url), security_token).header(REFERER, referer_url());
+    let response = match dispatch(request).await {
+        Ok(response) => response,
+        Err(error) => {
+            crate::api::net_diag::note("warn", format!("client-assertion unavailable ({error}); asking for the ticket the old way"));
+            return None;
+        }
+    };
+    let status = response.status();
+    if !status.is_success() {
+        crate::api::net_diag::note(
+            "warn",
+            format!("client-assertion refused (status {}); asking for the ticket the old way", status.as_u16()),
+        );
+        return None;
+    }
+    let body = response.text().await.unwrap_or_default();
+    let assertion = serde_json::from_str::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|json| json.get("clientAssertion")?.as_str().map(str::trim).map(str::to_string))
+        .filter(|value| !value.is_empty());
+    if assertion.is_none() {
+        crate::api::net_diag::note("warn", "client-assertion came back in an unknown format; asking for the ticket the old way");
+    }
+    assertion
+}
+
+/// Um pedido de ticket pronto: lê o ticket, ou o erro já formatado. O 429 e o
+/// desafio/moderação voltam como erro e o chamador **não** repete.
+enum TicketOutcome {
+    Ticket(String),
+    /// Erro final (429, verificação pedida, conta moderada).
+    Final(String),
+    /// Recusa comum: vale tentar o método antigo.
+    Refused(String),
+}
+
+async fn request_ticket(
+    security_token: &str,
+    csrf: &str,
+    assertion: Option<&str>,
+) -> Result<TicketOutcome, String> {
+    let body = match assertion {
+        Some(value) => serde_json::json!({ "clientAssertion": value }).to_string(),
+        None => String::new(),
+    };
     let request = ticket_request(security_token)
         .header(CONTENT_TYPE, JSON_CONTENT)
-        .body("");
-    let response = send_with_csrf_retry(request, &csrf).await?;
+        .body(body);
+    let response = send_with_csrf_retry(request, csrf).await?;
     if let Some(ticket) = header_text(response.headers(), "rbx-authentication-ticket") {
-        return Ok(ticket);
+        return Ok(TicketOutcome::Ticket(ticket));
     }
     if let Some(message) = challenge_message(response.headers()) {
-        return Err(message);
+        return Ok(TicketOutcome::Final(message));
     }
     let status = response.status().as_u16();
     let retry_note = rate_limit_note(status, response.headers());
     let body = response.text().await.unwrap_or_default();
     let raw = format!("Failed to get authentication ticket (status {status}): {retry_note}{body}");
     if ticket_refusal_is_moderation(status, &body) {
-        return Err(account_moderated_error(&raw));
+        return Ok(TicketOutcome::Final(account_moderated_error(&raw)));
     }
-    Err(raw)
+    if status == 429 {
+        return Ok(TicketOutcome::Final(raw));
+    }
+    Ok(TicketOutcome::Refused(raw))
+}
+
+/// O ticket que o cliente do Roblox usa para entrar no jogo.
+///
+/// Faz como o site do Roblox: busca o `clientAssertion` e manda no corpo. Se
+/// ele não vier, ou o Roblox recusar o pedido com ele, cai no método antigo
+/// (corpo vazio): a regra nº 1 diz que um enfeite não impede de jogar. Um 403
+/// que devolve **outro** `x-csrf-token` é pedido de novo uma vez com o token
+/// novo. Nada aqui renova a sessão: o refresh derruba as outras sessões.
+pub async fn get_auth_ticket(security_token: &str) -> Result<String, String> {
+    get_auth_ticket_within(security_token, ASSERTION_FETCH_LIMIT, ASSERTION_TICKET_LIMIT).await
+}
+
+/// Teto do `GET /v1/client-assertion/`: é um enfeite, não pode segurar o launch.
+const ASSERTION_FETCH_LIMIT: Duration = Duration::from_secs(3);
+/// Teto do pedido do ticket que leva o assertion. Estourou, vai direto ao
+/// pedido antigo (que tem o teto normal do cliente).
+const ASSERTION_TICKET_LIMIT: Duration = Duration::from_secs(6);
+
+async fn get_auth_ticket_within(
+    security_token: &str,
+    fetch_limit: Duration,
+    ticket_limit: Duration,
+) -> Result<String, String> {
+    let csrf = get_csrf_token(security_token).await?;
+    let assertion = match tokio::time::timeout(fetch_limit, fetch_client_assertion(security_token)).await {
+        Ok(assertion) => assertion,
+        Err(_) => {
+            crate::api::net_diag::note("warn", "client-assertion timed out; asking for the ticket the old way");
+            None
+        }
+    };
+    if assertion.is_some() {
+        let attempt = tokio::time::timeout(ticket_limit, request_ticket(security_token, &csrf, assertion.as_deref())).await;
+        match attempt {
+            Ok(Ok(TicketOutcome::Ticket(ticket))) => return Ok(ticket),
+            Ok(Ok(TicketOutcome::Final(error))) => return Err(error),
+            // Só uma resposta HTTP recusando o ticket justifica repetir.
+            Ok(Ok(TicketOutcome::Refused(error))) => {
+                let status = error.split(')').next().unwrap_or("");
+                crate::api::net_diag::note("warn", format!("ticket refused with the client-assertion ({status}); retrying the old way"));
+            }
+            // Erro de transporte ou teto estourado: direto ao pedido antigo.
+            Ok(Err(error)) => {
+                crate::api::net_diag::note("warn", format!("ticket request with the client-assertion failed ({error}); using the old way"));
+            }
+            Err(_) => {
+                crate::api::net_diag::note("warn", "ticket request with the client-assertion timed out; using the old way");
+            }
+        }
+    }
+    match request_ticket(security_token, &csrf, None).await? {
+        TicketOutcome::Ticket(ticket) => Ok(ticket),
+        TicketOutcome::Final(error) | TicketOutcome::Refused(error) => Err(error),
+    }
 }
 
 // ── PIN da conta ─────────────────────────────────────────────────────────────
@@ -1705,6 +1811,207 @@ mod auth_http_tests {
     }
 }
 
+/// O ticket com o `clientAssertion` primeiro e o método antigo de reserva.
+/// Cada teste usa o seu próprio token para os mocks não se cruzarem.
+#[cfg(test)]
+mod client_assertion_tests {
+    use super::*;
+    use crate::api::endpoints::test_support::{cookie_of, mock_path, mock_server, mount_csrf};
+    use wiremock::matchers::{body_partial_json, header, method, path};
+    use wiremock::{Mock, Request, ResponseTemplate};
+
+    async fn mount_assertion(token: &str, response: ResponseTemplate) {
+        Mock::given(method("GET"))
+            .and(path(mock_path("auth", "/v1/client-assertion/")))
+            .and(header("cookie", cookie_of(token)))
+            .respond_with(response)
+            .mount(mock_server().await)
+            .await;
+    }
+
+    fn ticket_with_assertion(token: &str, response: ResponseTemplate) -> Mock {
+        Mock::given(method("POST"))
+            .and(path(mock_path("auth", "/v1/authentication-ticket/")))
+            .and(header("cookie", cookie_of(token)))
+            .and(header("x-csrf-token", "csrf-ca"))
+            .and(body_partial_json(serde_json::json!({ "clientAssertion": "assertion-1" })))
+            .respond_with(response)
+    }
+
+    fn ticket_without_assertion(token: &str, response: ResponseTemplate) -> Mock {
+        Mock::given(method("POST"))
+            .and(path(mock_path("auth", "/v1/authentication-ticket/")))
+            .and(header("cookie", cookie_of(token)))
+            .and(header("x-csrf-token", "csrf-ca"))
+            .and(|req: &Request| req.body.is_empty())
+            .respond_with(response)
+    }
+
+    fn assertion_ok() -> ResponseTemplate {
+        ResponseTemplate::new(200).set_body_json(serde_json::json!({ "clientAssertion": "assertion-1" }))
+    }
+
+    fn ticket_ok(ticket: &str) -> ResponseTemplate {
+        ResponseTemplate::new(200).insert_header("rbx-authentication-ticket", ticket)
+    }
+
+    #[tokio::test]
+    async fn an_accepted_assertion_goes_in_the_ticket_body() {
+        let token = "ca-accepted";
+        mount_csrf(token, "csrf-ca").await;
+        mount_assertion(token, assertion_ok()).await;
+        // Se o pedido saísse sem o assertion, este mock responderia outro ticket.
+        ticket_without_assertion(token, ticket_ok("ticket-old")).mount(mock_server().await).await;
+        ticket_with_assertion(token, ticket_ok("ticket-new")).mount(mock_server().await).await;
+
+        assert_eq!(get_auth_ticket(token).await.expect("ticket"), "ticket-new");
+    }
+
+    #[tokio::test]
+    async fn a_refused_assertion_falls_back_to_the_old_request() {
+        let token = "ca-refused";
+        mount_csrf(token, "csrf-ca").await;
+        mount_assertion(token, ResponseTemplate::new(401)).await;
+        ticket_without_assertion(token, ticket_ok("ticket-old")).mount(mock_server().await).await;
+
+        assert_eq!(get_auth_ticket(token).await.expect("ticket"), "ticket-old");
+    }
+
+    #[tokio::test]
+    async fn a_missing_or_malformed_assertion_falls_back() {
+        // Sem mock de client-assertion: o mock server responde 404.
+        let token = "ca-missing";
+        mount_csrf(token, "csrf-ca").await;
+        ticket_without_assertion(token, ticket_ok("ticket-old")).mount(mock_server().await).await;
+        assert_eq!(get_auth_ticket(token).await.expect("ticket"), "ticket-old");
+
+        let token = "ca-garbage";
+        mount_csrf(token, "csrf-ca").await;
+        mount_assertion(token, ResponseTemplate::new(200).set_body_string("<html>not json</html>")).await;
+        ticket_without_assertion(token, ticket_ok("ticket-old-2")).mount(mock_server().await).await;
+        assert_eq!(get_auth_ticket(token).await.expect("ticket"), "ticket-old-2");
+
+        let token = "ca-empty";
+        mount_csrf(token, "csrf-ca").await;
+        mount_assertion(
+            token,
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({ "clientAssertion": "" })),
+        )
+        .await;
+        ticket_without_assertion(token, ticket_ok("ticket-old-3")).mount(mock_server().await).await;
+        assert_eq!(get_auth_ticket(token).await.expect("ticket"), "ticket-old-3");
+    }
+
+    #[tokio::test]
+    async fn a_ticket_refused_with_the_assertion_is_retried_the_old_way() {
+        let token = "ca-ticket-refused";
+        mount_csrf(token, "csrf-ca").await;
+        mount_assertion(token, assertion_ok()).await;
+        ticket_with_assertion(token, ResponseTemplate::new(400).set_body_string("bad assertion"))
+            .mount(mock_server().await)
+            .await;
+        ticket_without_assertion(token, ticket_ok("ticket-old")).mount(mock_server().await).await;
+
+        assert_eq!(get_auth_ticket(token).await.expect("ticket"), "ticket-old");
+    }
+
+    #[tokio::test]
+    async fn a_hanging_assertion_fetch_is_capped_and_the_old_way_goes_on() {
+        let token = "ca-hang-fetch";
+        mount_csrf(token, "csrf-ca").await;
+        mount_assertion(token, assertion_ok().set_delay(Duration::from_secs(60))).await;
+        ticket_without_assertion(token, ticket_ok("ticket-old")).mount(mock_server().await).await;
+
+        let started = std::time::Instant::now();
+        let ticket = get_auth_ticket_within(token, Duration::from_millis(500), Duration::from_secs(10))
+            .await
+            .expect("ticket");
+        let elapsed = started.elapsed();
+        eprintln!("hanging GET capped: {elapsed:?}");
+        assert_eq!(ticket, "ticket-old");
+        assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
+    }
+
+    #[tokio::test]
+    async fn a_hanging_ticket_with_the_assertion_goes_straight_to_the_old_way() {
+        let token = "ca-hang-ticket";
+        mount_csrf(token, "csrf-ca").await;
+        mount_assertion(token, assertion_ok()).await;
+        ticket_with_assertion(token, ticket_ok("ticket-new").set_delay(Duration::from_secs(60)))
+            .mount(mock_server().await)
+            .await;
+        ticket_without_assertion(token, ticket_ok("ticket-old")).mount(mock_server().await).await;
+
+        let started = std::time::Instant::now();
+        let ticket = get_auth_ticket_within(token, Duration::from_secs(5), Duration::from_millis(500))
+            .await
+            .expect("ticket");
+        let elapsed = started.elapsed();
+        eprintln!("hanging POST capped: {elapsed:?}");
+        assert_eq!(ticket, "ticket-old");
+        assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
+    }
+
+    #[tokio::test]
+    async fn a_429_with_the_assertion_is_not_repeated() {
+        let token = "ca-429";
+        mount_csrf(token, "csrf-ca").await;
+        mount_assertion(token, assertion_ok()).await;
+        ticket_with_assertion(token, ResponseTemplate::new(429).insert_header("retry-after", "7"))
+            .mount(mock_server().await)
+            .await;
+        // Se repetisse sem o assertion, entregaria este ticket.
+        ticket_without_assertion(token, ticket_ok("ticket-old")).mount(mock_server().await).await;
+
+        let err = get_auth_ticket(token).await.unwrap_err();
+        let limit = ticket_rate_limit(&err).expect("a rate limit error");
+        assert_eq!(limit.retry_after_secs, Some(7));
+    }
+
+    #[tokio::test]
+    async fn a_moderated_account_is_not_repeated() {
+        let token = "ca-moderated";
+        mount_csrf(token, "csrf-ca").await;
+        mount_assertion(token, assertion_ok()).await;
+        ticket_with_assertion(
+            token,
+            ResponseTemplate::new(403).set_body_json(serde_json::json!({
+                "errors": [{ "code": 0, "message": "User is moderated" }]
+            })),
+        )
+        .mount(mock_server().await)
+        .await;
+        ticket_without_assertion(token, ticket_ok("ticket-old")).mount(mock_server().await).await;
+
+        let err = get_auth_ticket(token).await.unwrap_err();
+        assert!(is_account_moderated_error(&err), "{err}");
+    }
+
+    #[tokio::test]
+    async fn the_log_lines_never_carry_the_cookie_or_the_assertion() {
+        // `fetch_client_assertion` só escreve status e frases fixas; a
+        // redação do Console cobre o resto. Confere o que o texto de erro do
+        // ticket recusado deixa passar para o log (só o status).
+        let token = "_|WARNING:-DO-NOT-SHARE-secretvalue";
+        mount_csrf(token, "csrf-ca").await;
+        mount_assertion(token, assertion_ok()).await;
+        ticket_with_assertion(token, ResponseTemplate::new(400).set_body_string("assertion-1 echoed"))
+            .mount(mock_server().await)
+            .await;
+        ticket_without_assertion(token, ticket_ok("ticket-old")).mount(mock_server().await).await;
+        let lines = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let sink = lines.clone();
+        crate::api::net_diag::set_sink(Box::new(move |_, line| sink.lock().unwrap().push(line)));
+
+        assert_eq!(get_auth_ticket(token).await.expect("ticket"), "ticket-old");
+        for line in lines.lock().unwrap().iter() {
+            assert!(!line.contains("secretvalue"), "{line}");
+            assert!(!line.contains("assertion-1"), "{line}");
+        }
+    }
+}
+
+
 /// Everything in `auth.rs` that `auth_http_tests` does not already reach: the
 /// pure code-normalisation guards and the pin / session / account-edit calls.
 ///
@@ -2614,5 +2921,78 @@ mod auth_agent_tests {
     async fn the_auth_client_says_it_is_multialt() {
         let seen = crate::api::http_client::http_user_agent_tests::agent_seen(&build_client(), "/ua-probe/auth").await;
         assert_eq!(seen.as_deref(), Some(crate::api::http_client::APP_USER_AGENT));
+    }
+}
+
+/// Prova manual contra o Roblox REAL (14/12/2026), sem abrir o Roblox: `GET client-assertion`, o ticket com e sem ele,
+/// o fallback e o tempo. Usa **uma conta de teste do grupo Default** de uma CÓPIA do cofre
+/// (`MULTIALT_REAL_ACCOUNTS_DIR` com `AccountData.json` + `AccountData.key`; `MULTIALT_REAL_ACCOUNT` = o nome).
+/// Nada de cookie, assertion ou ticket é impresso: só estados, tamanhos e tempos. O ticket pedido nunca é usado.
+#[cfg(test)]
+mod real_roblox_proof {
+    use super::*;
+    use std::time::Instant;
+
+    fn status_of(error: &str) -> String {
+        error.split("(status ").nth(1).and_then(|s| s.split(')').next()).unwrap_or("?").to_string()
+    }
+
+    fn outcome_label(outcome: &Result<TicketOutcome, String>) -> String {
+        match outcome {
+            Ok(TicketOutcome::Ticket(t)) => format!("ticket issued (len {})", t.len()),
+            Ok(TicketOutcome::Final(e)) => format!("final refusal (status {})", status_of(e)),
+            Ok(TicketOutcome::Refused(e)) => format!("refused (status {})", status_of(e)),
+            Err(e) => format!("transport error ({})", e.chars().take(60).collect::<String>()),
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "talks to the real Roblox with a test account; needs MULTIALT_REAL_ACCOUNTS_DIR and MULTIALT_REAL_ACCOUNT"]
+    async fn real_client_assertion_proof() {
+        let (Some(dir), Ok(name)) = (std::env::var_os("MULTIALT_REAL_ACCOUNTS_DIR"), std::env::var("MULTIALT_REAL_ACCOUNT")) else { return };
+        let store = crate::data::accounts::AccountStore::new(std::path::PathBuf::from(dir).join("AccountData.json"));
+        store.load().expect("the copy of the vault opens");
+        let account = store.get_all().unwrap().into_iter().find(|a| a.username.eq_ignore_ascii_case(&name)).expect("that test account exists");
+        let group = account.group.to_lowercase();
+        assert!(group == "default" || group == "padrão" || group == "padrao", "only test accounts of the Default group are allowed here");
+        let cookie = account.security_token.clone();
+
+        // 1. O GET responde.
+        let t = Instant::now();
+        let assertion = fetch_client_assertion(&cookie).await;
+        eprintln!("PROOF 1 GET client-assertion: {} in {:?}", assertion.as_ref().map_or("no assertion".to_string(), |a| format!("got one (len {})", a.len())), t.elapsed());
+        // Uma segunda busca: o valor muda a cada chamada?
+        let second = fetch_client_assertion(&cookie).await;
+        eprintln!("PROOF 1b second GET: same value as the first = {:?}", assertion.as_ref().zip(second.as_ref()).map(|(a, b)| a == b));
+
+        // 2. O ticket com assertion.
+        let csrf = get_csrf_token(&cookie).await.expect("csrf");
+        let t = Instant::now();
+        let with = request_ticket(&cookie, &csrf, assertion.as_deref()).await;
+        eprintln!("PROOF 2 ticket WITH assertion: {} in {:?}", outcome_label(&with), t.elapsed());
+
+        // 2b. O mesmo assertion de novo (uso único?).
+        let t = Instant::now();
+        let again = request_ticket(&cookie, &csrf, assertion.as_deref()).await;
+        eprintln!("PROOF 2b same assertion reused: {} in {:?}", outcome_label(&again), t.elapsed());
+
+        // 3. O método antigo (corpo vazio) e um assertion inválido (o que o fallback enfrenta).
+        let t = Instant::now();
+        let old = request_ticket(&cookie, &csrf, None).await;
+        eprintln!("PROOF 3 ticket the OLD way (no assertion): {} in {:?}", outcome_label(&old), t.elapsed());
+        let t = Instant::now();
+        let junk = request_ticket(&cookie, &csrf, Some("not-a-real-assertion")).await;
+        eprintln!("PROOF 3b ticket with a JUNK assertion: {} in {:?}", outcome_label(&junk), t.elapsed());
+
+        // 4. O fluxo inteiro do app, e com o assertion estourando o teto (fallback + tempo).
+        let t = Instant::now();
+        let full = get_auth_ticket(&cookie).await;
+        eprintln!("PROOF 4 get_auth_ticket (normal): {} in {:?}", full.as_ref().map_or_else(|e| format!("error: {}", e.chars().take(80).collect::<String>()), |t| format!("ticket (len {})", t.len())), t.elapsed());
+        let t = Instant::now();
+        let slow = get_auth_ticket_within(&cookie, Duration::from_millis(1), ASSERTION_TICKET_LIMIT).await;
+        eprintln!("PROOF 4b assertion fetch timed out at 1 ms -> old way: {} in {:?}", slow.as_ref().map_or_else(|e| format!("error: {}", e.chars().take(80).collect::<String>()), |t| format!("ticket (len {})", t.len())), t.elapsed());
+        let t = Instant::now();
+        let slow_ticket = get_auth_ticket_within(&cookie, ASSERTION_FETCH_LIMIT, Duration::from_millis(1)).await;
+        eprintln!("PROOF 4c ticket-with-assertion timed out at 1 ms -> old way: {} in {:?}", slow_ticket.as_ref().map_or_else(|e| format!("error: {}", e.chars().take(80).collect::<String>()), |t| format!("ticket (len {})", t.len())), t.elapsed());
     }
 }

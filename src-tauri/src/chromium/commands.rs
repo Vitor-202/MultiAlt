@@ -776,13 +776,12 @@ pub async fn import_userpass(
     chromium: State<'_, ChromiumManager>,
     username: String,
     password: String,
-    press_sign_in: Option<bool>,
 ) -> Result<ImportedAccount, String> {
     let login_name = username.trim();
     if login_name.is_empty() || password.is_empty() {
         return Err("Enter a username and password".to_string());
     }
-    let signed = sign_in_in_browser(&app, &chromium, &settings, Some((login_name, &password)), press_sign_in.unwrap_or(true)).await?;
+    let signed = sign_in_in_browser(&app, &chromium, &settings, Some((login_name, &password)), true).await?;
     let info = validate_cookie(&signed.cookie).await?;
     let to_save = import_password(
         signed.typed_password,
@@ -940,7 +939,7 @@ mod chromium_login_rules_tests {
         assert!(relogin.contains("sign_in_in_browser(&app, &chromium, &settings, credentials, false)"), "{relogin}");
         let import = &src[src.find("pub async fn import_userpass(").unwrap()..];
         let import = &import[..import.find("\n}\n").unwrap()];
-        assert!(import.contains("Some((login_name, &password)), press_sign_in.unwrap_or(true))"), "{import}");
+        assert!(import.contains("Some((login_name, &password)), true)"), "{import}");
         let sign_in = &src[src.find("async fn sign_in_in_browser(").unwrap()..];
         let sign_in = &sign_in[..sign_in.find("\n}\n").unwrap()];
         assert!(sign_in.contains("cdp.fill_login_only(username, password)"), "{sign_in}");

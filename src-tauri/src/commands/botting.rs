@@ -325,6 +325,44 @@ async fn botting_until_stopped<T>(stop: &AtomicBool, work: impl std::future::Fut
     }
 }
 
+/// The Console line for a process list that could not be read 10 times in a
+/// row: Auto Rejoin decides nothing meanwhile and keeps trying.
+fn botting_warn_process_list(app: &tauri::AppHandle) {
+    emit_session_log(
+        app,
+        "warn",
+        "rejoin",
+        log_msg!("Auto Rejoin could not read the list of open Roblox clients and is waiting. It keeps trying and decides nothing until it can."),
+    );
+}
+
+/// The list of open clients, for a decision. A failed process snapshot is
+/// "unknown", never "no clients": it is read again after `pause` until it works,
+/// and `None` only means Stop was pressed. `warn` hears about it once, after
+/// `WARN_AFTER` failed reads in a row.
+async fn botting_read_running_pids(
+    stop: &AtomicBool,
+    mut read: impl FnMut() -> Option<Vec<u32>>,
+    pause: Duration,
+    mut warn: impl FnMut(),
+) -> Option<Vec<u32>> {
+    const WARN_AFTER: u32 = 10;
+    let mut failed = 0u32;
+    loop {
+        if stop.load(Ordering::SeqCst) {
+            return None;
+        }
+        if let Some(pids) = read() {
+            return Some(pids);
+        }
+        failed += 1;
+        if failed == WARN_AFTER {
+            warn();
+        }
+        botting_until_stopped(stop, tokio::time::sleep(pause)).await?;
+    }
+}
+
 /// Memory gate before a launch. An account that still has a client skips it
 /// (the old client gives its memory back when it is replaced). Nobody is in
 /// front of the screen: it never asks, and it opens with a warning once the
@@ -488,7 +526,7 @@ async fn launch_account_for_cycle(
     warn_client_settings_not_applied(app, user_id, &window);
 
     clear_roblox_sign_in_before_launch(app, &settings, user_id);
-    let pids_before = windows::get_roblox_pids();
+    let pids_before = windows::get_roblox_pids_before_launch();
 
     // Never a "follow user" join here: the cycle always goes to its place.
     let (place, vip, access, link) = (
@@ -834,13 +872,26 @@ async fn run_botting_session(app: tauri::AppHandle, session: BottingSession) {
     let mut cooldowns: HashMap<i64, i64> = HashMap::new();
     let mut restarts: HashMap<i64, u32> = HashMap::new();
     let mut seen: HashMap<i64, (u32, i64)> = HashMap::new();
+    // Seconds in a row without a readable process list (the Console hears of it at 10).
+    let mut snapshot_failures = 0u32;
 
     'session: {
         // First pass: every account once, in the order picked.
         let Some(cfg) = botting_snapshot(&session) else {
             break 'session;
         };
-        let running_pids = platform::windows::get_roblox_pids();
+        // With no process snapshot nothing is known about the open clients:
+        // wait for one instead of launching a second client next to a live one.
+        let Some(running_pids) = botting_read_running_pids(
+            &stop,
+            platform::windows::try_get_roblox_pids,
+            Duration::from_secs(1),
+            || botting_warn_process_list(&app),
+        )
+        .await
+        else {
+            break 'session;
+        };
         for &uid in &cfg.user_ids {
             if stop.load(Ordering::SeqCst) {
                 break 'session;
@@ -900,7 +951,20 @@ async fn run_botting_session(app: tauri::AppHandle, session: BottingSession) {
             let Some(cfg) = botting_snapshot(&session) else {
                 break;
             };
-            let running_pids = platform::windows::get_roblox_pids();
+            // A failed snapshot is "unknown", not "every client closed": this
+            // second decides nothing (no restart is scheduled, nothing is
+            // closed or launched) and the next one reads again.
+            let Some(running_pids) = platform::windows::try_get_roblox_pids() else {
+                snapshot_failures += 1;
+                if snapshot_failures == 10 {
+                    botting_warn_process_list(&app);
+                }
+                if botting_until_stopped(&stop, tokio::time::sleep(Duration::from_secs(1))).await.is_none() {
+                    break;
+                }
+                continue;
+            };
+            snapshot_failures = 0;
             let mut changed = false;
             for &uid in &cfg.user_ids {
                 if stop.load(Ordering::SeqCst) {
@@ -1540,6 +1604,68 @@ mod botting_crash_tests {
     /// tinha aberto; o velho tomava "joined from another device" e ficava
     /// aberto, sem dono. Só a alt troca o PRÓPRIO cliente; main nunca é fechada.
     #[cfg(target_os = "windows")]
+    /// Foto de processos que falha não é "nenhum cliente aberto": a primeira
+    /// passada espera a foto boa em vez de lançar um segundo cliente.
+    #[tokio::test]
+    async fn the_first_pass_waits_for_a_readable_process_list() {
+        let stop = AtomicBool::new(false);
+        let mut reads = 0;
+        let mut warned = 0;
+        let pids = botting_read_running_pids(
+            &stop,
+            || {
+                reads += 1;
+                (reads == 12).then(|| vec![4242])
+            },
+            Duration::from_millis(1),
+            || warned += 1,
+        )
+        .await;
+        assert_eq!(pids, Some(vec![4242]));
+        assert_eq!(reads, 12);
+        assert_eq!(warned, 1, "the warning is given once, not at every failed read");
+    }
+
+    #[tokio::test]
+    async fn stop_ends_the_wait_for_the_process_list() {
+        let stop = AtomicBool::new(false);
+        let mut reads = 0;
+        let pids = botting_read_running_pids(
+            &stop,
+            || {
+                reads += 1;
+                if reads == 3 {
+                    stop.store(true, Ordering::SeqCst);
+                }
+                None
+            },
+            Duration::from_millis(1),
+            || {},
+        )
+        .await;
+        assert_eq!(pids, None);
+    }
+
+    /// O laço de cada segundo: sem foto, a passada não mexe em ninguém (nem
+    /// agenda reinício de "fechou sozinho"), dorme e tenta de novo.
+    #[test]
+    fn the_loop_skips_a_second_without_a_process_snapshot() {
+        let src = include_str!("botting.rs");
+        let prod = &src[..src.find("mod botting_crash_tests").unwrap()];
+        let session = &prod[prod.find("async fn run_botting_session(").unwrap()..];
+        assert!(!session.contains("platform::windows::get_roblox_pids()"), "the session decides on try_get_roblox_pids");
+        let guard = session
+            .find("let Some(running_pids) = platform::windows::try_get_roblox_pids() else")
+            .expect("the loop reads the list with try_get_roblox_pids");
+        let first_use = session.find("botting_drop_cause(").unwrap();
+        assert!(guard < first_use, "the guard comes before any drop decision");
+        let arm = &session[guard..guard + session[guard..].find("snapshot_failures = 0;").unwrap()];
+        assert!(arm.contains("botting_warn_process_list(&app)"), "the Console hears of 10 failed reads in a row");
+        assert!(arm.contains("tokio::time::sleep(Duration::from_secs(1))"), "no busy loop");
+        assert!(arm.contains("continue;"));
+        assert!(!arm.contains("seen.remove"), "no decision on a failed snapshot");
+    }
+
     #[test]
     fn the_first_pass_replaces_only_an_alts_own_client() {
         assert!(botting_first_pass_replaces_own_client(false, true));

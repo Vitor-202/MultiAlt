@@ -169,13 +169,13 @@ export function nexusLuaWarning(
 ): string | null {
   if (!state.exported) return null;
   if (state.port_changed && state.password_changed) {
-    return t("Your saved Nexus.lua connects to port {{old}} with an older password. Nexus now uses port {{port}}: save Nexus.lua again and put the new file in your executor.", { old: state.exported_port, port });
+    return t("Your saved Nexus.lua connects to port {{old}} with an older password. Nexus now uses port {{port}}: save Nexus.lua again and put the new file in your tool.", { old: state.exported_port, port });
   }
   if (state.port_changed) {
-    return t("Your saved Nexus.lua connects to port {{old}}, but Nexus now uses port {{port}}. Save Nexus.lua again and put the new file in your executor.", { old: state.exported_port, port });
+    return t("Your saved Nexus.lua connects to port {{old}}, but Nexus now uses port {{port}}. Save Nexus.lua again and put the new file in your tool.", { old: state.exported_port, port });
   }
   if (state.password_changed) {
-    return t("The connection password changed after this Nexus.lua was created, so Nexus will refuse it. Save Nexus.lua again and put the new file in your executor.");
+    return t("The connection password changed after this Nexus.lua was created, so Nexus will refuse it. Save Nexus.lua again and put the new file in your tool.");
   }
   return null;
 }
@@ -189,11 +189,9 @@ export interface NexusDiagnosis {
     connected: boolean;
     executor: string | null;
     client_open: boolean;
-    wrong_version: boolean;
     refusal: "not_listed" | "wrong_password" | "no_identity" | null;
   }>;
   strangers: Array<{ name: string; reason: string; attempts: number }>;
-  executor_version: string | null;
 }
 
 export async function readNexusDiagnosis(): Promise<NexusDiagnosis | null> {
@@ -217,18 +215,15 @@ export function diagnosisLine(
     };
   }
   if (account.refusal === "wrong_password") {
-    return { tone: "bad", text: t("Refused: the password in its Nexus.lua is not the current one. Put the new Nexus.lua in your executor.") };
+    return { tone: "bad", text: t("Refused: the password in its Nexus.lua is not the current one. Put the new Nexus.lua in your tool.") };
   }
   if (account.refusal === "no_identity") {
-    return { tone: "bad", text: t("Refused: its Nexus.lua did not send the account name. Put the new Nexus.lua in your executor.") };
+    return { tone: "bad", text: t("Refused: its Nexus.lua did not send the account name. Put the new Nexus.lua in your tool.") };
   }
   if (!account.client_open) return { tone: "wait", text: t("Roblox is not open for this account.") };
-  if (account.wrong_version) {
-    return { tone: "bad", text: t("This Roblox is not the version your executor needs. Close it and open the account again from MultiAlt.") };
-  }
   return {
     tone: "wait",
-    text: t("Roblox is open, but Nexus.lua has not connected. Check that your executor is attached to this window and runs Nexus.lua."),
+    text: t("Roblox is open, but Nexus.lua has not connected. Check that your tool is attached to this window and runs Nexus.lua."),
   };
 }
 
@@ -527,8 +522,8 @@ export function NexusSetup({
     },
     {
       id: "script",
-      title: t("Put Nexus.lua in your executor"),
-      description: t("Your executor runs this script inside each Roblox window, and the script connects back here."),
+      title: t("Put Nexus.lua in your automation tool"),
+      description: t("Your automation tool runs this script inside each Roblox window, and the script connects back here."),
       state: scriptSaved ? "done" : "todo",
       summary: scriptPath ? t("Saved in {{path}}", { path: scriptPath }) : t("Nexus.lua saved"),
       children: (
@@ -536,7 +531,7 @@ export function NexusSetup({
           <div className="ui-setup-row">
             <Button variant="tinted" onClick={() => void findFolders()}>
               <FolderSearch size={15} aria-hidden="true" />
-              {t("Find my executor's autoexec folder")}
+              {t("Find my tool's autoexec folder")}
             </Button>
             <Button onClick={() => void saveScript()}>
               <FileCode2 size={15} aria-hidden="true" />
@@ -545,11 +540,11 @@ export function NexusSetup({
           </div>
           {folders !== null && folders.length === 0 ? (
             <p className="ui-setup-note" role="status">
-              {t("No autoexec folder found. Paste the path of your executor's folder below.")}
+              {t("No autoexec folder found. Paste the path of your tool's folder below.")}
             </p>
           ) : null}
           {folders && folders.length > 0 ? (
-            <ul className="nx-autoexec-list" aria-label={t("Executor folder")}>
+            <ul className="nx-autoexec-list" aria-label={t("Tool folder")}>
               {folders.map((folder) => (
                 <li key={folder}>
                   <code title={folder}>{folder}</code>
@@ -565,7 +560,7 @@ export function NexusSetup({
               <input
                 type="text"
                 value={folderText}
-                aria-label={t("Executor folder")}
+                aria-label={t("Tool folder")}
                 placeholder={"C:\\...\\autoexec"}
                 spellCheck={false}
                 onChange={(event) => setFolderText(event.target.value)}
@@ -599,7 +594,7 @@ export function NexusSetup({
                 {t("Nexus.lua is in {{path}}. MultiAlt rewrites it when the port or the password change.", {
                   path: autoexecPath,
                 })}{" "}
-                {t("A new password goes to that folder too, so this executor keeps connecting. To cut it off, stop keeping the file there.")}
+                {t("A new password goes to that folder too, so this tool keeps connecting. To cut it off, stop keeping the file there.")}
               </p>
               {onStopKeeping ? (
                 <Button size="sm" variant="ghost" onClick={() => void onStopKeeping()}>
@@ -622,7 +617,7 @@ export function NexusSetup({
             </div>
           ) : null}
           <p className="ui-setup-note">
-            {t("Copy the file into your executor's autoexec folder so it runs in every Roblox window by itself. Or open it in the executor and run it in each window.")}
+            {t("Copy the file into your tool's autoexec folder so it runs in every Roblox window by itself. Or open it in the tool and run it in each window.")}
             {hasPassword ? ` ${t("It already carries your connection password.")}` : ""}
           </p>
         </>
@@ -631,7 +626,7 @@ export function NexusSetup({
     {
       id: "connect",
       title: t("Open an account and let it connect"),
-      description: t("Launch an account on the list with your executor attached. It turns green here when it connects."),
+      description: t("Launch an account on the list with your tool attached. It turns green here when it connects."),
       state: connectedOnce ? "done" : "todo",
       summary:
         online.length > 0
@@ -656,9 +651,9 @@ export function NexusSetup({
             <summary>{t("Not connecting?")}</summary>
             <ul className="ui-setup-help">
               <li>{t("The account has to be on the list with the exact username it plays with.")}</li>
-              <li>{t("Your executor has to be attached to that Roblox window and run Nexus.lua in it.")}</li>
-              <li>{t("Your executor has to support WebSockets. Nexus.lua stops with a message when it does not.")}</li>
-              <li>{t("Using an older Roblox version for your executor? Choose it in Settings › Versions, so MultiAlt opens that one.")}</li>
+              <li>{t("Your tool has to be attached to that Roblox window and run Nexus.lua in it.")}</li>
+              <li>{t("Your tool has to support WebSockets. Nexus.lua stops with a message when it does not.")}</li>
+              <li>{t("Using an older Roblox version for your tool? Choose it in Settings › Versions, so MultiAlt opens that one.")}</li>
             </ul>
           </details>
         </>
@@ -671,7 +666,7 @@ export function NexusSetup({
       testId="nexus-setup"
       title={t("Set up Nexus")}
       intro={t(
-        "Nexus lets you send commands and Lua scripts to your accounts while they're in game. It works with the script executor you already use: MultiAlt doesn't inject anything, it only listens."
+        "Nexus opens MultiAlt to other tools and automations. Connect your own scripts to run things MultiAlt doesn't do yet, and send commands to your accounts while they play. MultiAlt only listens on your PC; it doesn't change the game."
       )}
       steps={steps}
       ready={

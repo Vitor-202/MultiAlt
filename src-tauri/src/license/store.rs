@@ -28,6 +28,48 @@ pub struct LicenseFile {
     pub had_pass: bool,
     #[serde(default)]
     pub refund_hold: bool,
+    #[serde(default)]
+    pub keys: Vec<KeyRecord>,
+}
+
+#[allow(dead_code)]
+pub const MAX_KEYS: usize = 10;
+
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyRecord {
+    pub key: String,
+    #[serde(default)]
+    pub lid: Option<String>,
+    #[serde(default)]
+    pub added_at: i64,
+    #[serde(default)]
+    pub plan: Option<crate::license::Plan>,
+    #[serde(default)]
+    pub ends_at: Option<i64>,
+}
+
+impl std::fmt::Debug for KeyRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KeyRecord")
+            .field("key", &KeyRecord::masked_of(&self.key))
+            .field("lid", &self.lid)
+            .field("added_at", &self.added_at)
+            .field("plan", &self.plan)
+            .field("ends_at", &self.ends_at)
+            .finish()
+    }
+}
+
+impl KeyRecord {
+    pub fn masked_of(key: &str) -> String {
+        let head: String = key.chars().take(7).collect();
+        format!("{head}…")
+    }
+    #[allow(dead_code)]
+    pub fn masked(&self) -> String {
+        Self::masked_of(&self.key)
+    }
 }
 
 impl LicenseFile {
@@ -141,10 +183,36 @@ mod license_store_tests {
             blocked: true,
             had_pass: true,
             refund_hold: true,
+            keys: vec![KeyRecord { key: "MA-AAAA-BBBB-CCCC-DDDP".into(), lid: Some("lic".into()), added_at: 7, plan: Some(crate::license::Plan::Week), ends_at: Some(9) }],
         };
         save(&dir, &file).unwrap();
         assert_eq!(load(&dir), file);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_key_is_sealed_with_the_file_and_never_printed() {
+        let dir = temp_dir("sealed-key");
+        let key = "MA-ZQXW-BBBB-CCCC-DDDP";
+        let file = LicenseFile { keys: vec![KeyRecord { key: key.into(), ..Default::default() }], ..Default::default() };
+        save(&dir, &file).unwrap();
+        let raw = std::fs::read(path_in(&dir)).unwrap();
+        if cfg!(target_os = "windows") {
+            assert!(!String::from_utf8_lossy(&raw).contains("ZQXW"));
+        }
+        assert_eq!(load(&dir).keys[0].key, key);
+        let shown = format!("{file:?} {:?}", file.keys[0]);
+        assert!(!shown.contains("ZQXW-") && !shown.contains("BBBB"), "{shown}");
+        assert!(shown.contains("MA-ZQXW…"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_from_before_keys_were_kept_still_reads() {
+        let old = br#"{"pass":"p.s","lastSeen":5,"hadPass":true}"#;
+        let file: LicenseFile = serde_json::from_slice(old).unwrap();
+        assert!(file.keys.is_empty());
+        assert_eq!(file.pass.as_deref(), Some("p.s"));
     }
 
     fn stored(json: &[u8]) -> Vec<u8> {

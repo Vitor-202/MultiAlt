@@ -22,6 +22,8 @@ export interface LicenseStatus {
   hadKey?: boolean;
 
   preparing?: boolean;
+
+  endedConfirmed?: boolean;
 }
 
 export const getLicenseStatus = () => invoke<LicenseStatus>("license_status");

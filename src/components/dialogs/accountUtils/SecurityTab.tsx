@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useConfirm } from "../../../hooks/usePrompt";
 import type { Account } from "../../../types";
 import { accountLabel } from "../../../utils/accountName";
+import { refreshBlockedByClient } from "../../../utils/actionReport";
 import { credentialErrorText } from "../../../utils/credentialErrors";
 import { DialogSection } from "../../ui/Dialog";
 import { UtilButton } from "../../ui/UtilButton";
@@ -119,7 +120,20 @@ export function SecurityTab({ account, emailState }: { account: Account; emailSt
     if (!(await confirm(t("End every other session of this account?")))) return;
     setPending("signout");
     try {
-      const ok = await store.refreshCookie(userId);
+      let ok: boolean;
+      try {
+        ok = await store.refreshCookie(userId);
+      } catch (e) {
+        if (!refreshBlockedByClient(e)) throw e;
+        // A conta está jogando: acabar com as outras sessões pode derrubar o
+        // cliente. Pergunta de novo, com o motivo; só com "sim" força.
+        const playing = await confirm(
+          t("This account is in game right now. Ending its other sessions can disconnect it. Continue?"),
+          true
+        );
+        if (!playing) return;
+        ok = await store.refreshCookie(userId, true);
+      }
       store.addToast(ok ? t("The other sessions were ended") : t("Signing out failed"));
     } catch (e) {
       store.addToast(errorToastText(e, t));

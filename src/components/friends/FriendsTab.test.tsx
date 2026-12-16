@@ -220,18 +220,18 @@ describe("FriendsTab — join by following (default)", () => {
     expect(launchAll).toHaveBeenCalledWith([1001, 1002], 189707, "", undefined, { followUserId: 7001 });
   });
 
-  it("shows the toggle explaining that following helps avoid CAPTCHA", async () => {
+  it("shows the toggle for joining through the player's profile", async () => {
     setFriends([group(1001, [])]);
     renderTab([ACCOUNT_A]);
-    const toggle = await screen.findByRole("checkbox", { name: /Join by following the player \(helps avoid CAPTCHA\)/ });
+    const toggle = await screen.findByRole("checkbox", { name: /Join through the player.s profile/ });
     expect(toggle).toBeChecked();
-    expect(screen.getByText(/can make Roblox show alts a CAPTCHA/)).toBeInTheDocument();
+    expect(screen.getByText(/Joins the way the Roblox website does/)).toBeInTheDocument();
   });
 
   it("turning it off is saved", async () => {
     setInvokeMap({ get_online_friends_for_accounts: [group(1001, [])], batched_get_avatar_headshots: [], update_setting: null });
     renderTab([ACCOUNT_A]);
-    await userEvent.click(await screen.findByRole("checkbox", { name: /Join by following/ }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: /Join through the player.s profile/ }));
     await waitFor(() =>
       expect(callsFor("update_setting")).toContainEqual([
         "update_setting",
@@ -250,7 +250,7 @@ describe("FriendsTab — joining", () => {
 
     await waitFor(() => expect(launchAll).toHaveBeenCalledTimes(1));
     expect(launchAll).toHaveBeenCalledWith([1001, 1002], 189707, "job-a", undefined);
-    // Nunca um laço próprio de launch: o piso anti-captcha vive no backend.
+    // Nunca um laço próprio de launch: o piso de espaçamento vive no backend.
     expect(callsFor("launch_roblox")).toHaveLength(0);
   });
 

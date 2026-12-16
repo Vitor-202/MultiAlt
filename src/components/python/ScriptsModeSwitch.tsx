@@ -55,7 +55,7 @@ const OPTIONS: {
 }[] = [
   {
     id: "python",
-    title: "Roblox Player automation (Python)",
+    title: "Window and launch automation (Python)",
     description: "Controls your accounts' Roblox windows: pixels, images, keys and clicks.",
     icon: Gamepad2,
   },

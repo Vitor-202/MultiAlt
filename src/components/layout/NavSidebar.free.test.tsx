@@ -19,7 +19,7 @@ function nav(page: string): HTMLElement {
 describe("NavSidebar in the free build", () => {
   // Dono, 07/12/2026: o selo PRO cortava o nome ("Remote acce…"). Na barra o item fica só com o nome (o leitor de tela
   // ainda ouve que é PRO); o selo e o bloqueio continuam dentro de cada página PRO (src/upgrade/proSurfaces.test.ts).
-  it("keeps Live, Remote access, Groups and Discord alerts visible, named in full, without the PRO badge", () => {
+  it("keeps Live, Remote access, Groups and Notifications visible, named in full, without the PRO badge", () => {
     setStore();
     render(<NavSidebar />);
     for (const page of ["live", "remote", "groups", "discord"]) {

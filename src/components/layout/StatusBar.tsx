@@ -1,22 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Sparkles } from "lucide-react";
-import { openUpgradeDialog } from "../../upgrade/upgradeDialogState";
 import { useStore } from "../../store";
 import { moderationBadge } from "../../utils/moderation";
 import { TONE_STYLES } from "../../utils/toastTone";
 import { useTr } from "../../i18n/text";
 import { StatusBadge, STATUS_COLORS, type StatusKind } from "../accounts/StatusBadge";
 import { Tooltip } from "../ui/Tooltip";
-
-/**
- * O texto de ajuda do chip do gerador. O mesmo chip cobre o gerador pago (gasta
- * saldo do provedor) e a criação grátis no formulário do Roblox.
- */
-export function generatorChipTooltip(provider: string, t: (text: string) => string): string {
-  return provider
-    ? t("The account generator is still running and spending your provider balance. Click to open it and stop.")
-    : t("Accounts are still being created in the browser, at no cost. Click to open it and stop.");
-}
 
 /** "m:ss" até `targetMs`, arredondando os segundos para cima; "-" sem alvo. */
 function countdown(targetMs: number | null | undefined, now: number): string {
@@ -56,11 +44,10 @@ export function StatusBar() {
     moderationByUserId,
     launchedByProgram,
     bottingStatus,
-    generatorStatus,
     actionStatus,
   } = store;
 
-  const timersRunning = Boolean(bottingStatus?.active || generatorStatus?.active);
+  const timersRunning = Boolean(bottingStatus?.active);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!timersRunning) return;
@@ -120,11 +107,6 @@ export function StatusBar() {
     }
     return entries;
   }, [accounts, moderationByUserId, t]);
-
-  const openGenerator = () => {
-    if (generatorStatus?.provider) store.openGeneratorDialog("provider");
-    else openUpgradeDialog("account_creator");
-  };
 
   const total = accounts.length;
   const noun = total === 1 ? t("account") : t("accounts");
@@ -205,24 +187,6 @@ export function StatusBar() {
         ) : null}
 
 
-        {generatorStatus?.active ? (
-          <Tooltip content={generatorChipTooltip(generatorStatus.provider, t)} side="top">
-            <button
-              type="button"
-              onClick={openGenerator}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded px-1 text-[color:var(--panel-fg)] hover:bg-white/5"
-            >
-              <Sparkles size={11} aria-hidden="true" />
-              <span>{t("generating")}</span>
-              <span className="tabular-nums">
-                {generatorStatus.maxAccounts > 0
-                  ? `${generatorStatus.totalGenerated}/${generatorStatus.maxAccounts}`
-                  : `${generatorStatus.totalGenerated}`}
-              </span>
-              <span className="tabular-nums theme-muted">{`${t("next")} ${countdown(generatorStatus.nextAttemptAtMs, now)}`}</span>
-            </button>
-          </Tooltip>
-        ) : null}
         </div>
       </div>
 

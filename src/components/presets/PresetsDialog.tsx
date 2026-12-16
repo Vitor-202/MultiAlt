@@ -467,7 +467,7 @@ function PresetEditor({ initial, onDone }: { initial: LaunchPreset; onDone: () =
             value={draft.name}
             maxLength={MAX_NAME_CHARS}
             onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-            placeholder={t("e.g. Morning farm")}
+            placeholder={t("e.g. Morning routine")}
             className="sidebar-input w-full"
             autoComplete="off"
             {...invalidProps("name")}

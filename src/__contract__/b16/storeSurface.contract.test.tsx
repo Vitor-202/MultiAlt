@@ -45,9 +45,6 @@ import {
   type BottingStatus,
   type BrowserDownloadState,
   type EditionSwitchOutcome,
-  type GeneratorDialogTab,
-  type GeneratorStartConfig,
-  type GeneratorStatus,
   type LaunchAttempt,
   type LaunchLogEntry,
   type LaunchLogLevel,
@@ -80,9 +77,6 @@ export type B16StoreTypeSurface = [
   BottingStatus,
   BrowserDownloadState,
   EditionSwitchOutcome,
-  GeneratorDialogTab,
-  GeneratorStartConfig,
-  GeneratorStatus,
   LaunchAttempt,
   LaunchLogEntry,
   LaunchLogLevel,
@@ -188,8 +182,6 @@ const STORE_KEYS: Record<keyof StoreValue, true> = {
   followUserState: true,
   friendLinkState: true,
   generatorDialogOpen: true,
-  generatorDialogTab: true,
-  generatorStatus: true,
   groupDragState: true,
   groups: true,
   handleSelect: true,
@@ -248,7 +240,6 @@ const STORE_KEYS: Record<keyof StoreValue, true> = {
   refreshBottingStatus: true,
   refreshCookie: true,
   refreshCookies: true,
-  refreshGeneratorStatus: true,
   refreshLaunchQueue: true,
   reloadSettings: true,
   reloginAccounts: true,
@@ -332,11 +323,9 @@ const STORE_KEYS: Record<keyof StoreValue, true> = {
   startActionReport: true,
   startAfkMode: true,
   startBottingMode: true,
-  startGenerator: true,
   stopAfkMode: true,
   stopAutoReconnect: true,
   stopBottingMode: true,
-  stopGenerator: true,
   stopLaunchQueue: true,
   switchEdition: true,
   switchToCompleteEdition: true,
@@ -508,7 +497,6 @@ describe("B16 — o contexto", () => {
     expect(s.needsPassword).toBe(false);
     expect(s.appLocked).toBe(false);
     expect(s.importDialogTab).toBe("cookie");
-    expect(s.generatorDialogTab).toBe("provider");
     expect(s.afkModeDialog).toBeNull();
     expect(s.presetsDialog).toBeNull();
     expect(s.presetsRevision).toBe(0);
@@ -542,7 +530,7 @@ describe("B16 — assinaturas (conferidas pelo tsc)", () => {
     expectTypeOf<StoreValue["renameGroup"]>().toEqualTypeOf<(from: string, to: string) => Promise<boolean>>();
     expectTypeOf<StoreValue["selectedIds"]>().toEqualTypeOf<Set<number>>();
     expectTypeOf<StoreValue["navigateSelection"]>().toEqualTypeOf<(direction: "up" | "down", shift: boolean) => void>();
-    expectTypeOf<StoreValue["refreshCookie"]>().toEqualTypeOf<(userId: number) => Promise<boolean>>();
+    expectTypeOf<StoreValue["refreshCookie"]>().toEqualTypeOf<(userId: number, confirmed?: boolean) => Promise<boolean>>();
   });
 
   it("launch e clientes", () => {
@@ -570,7 +558,6 @@ describe("B16 — assinaturas (conferidas pelo tsc)", () => {
     expectTypeOf<StoreValue["startAfkMode"]>().toEqualTypeOf<(config: AfkStartConfig) => Promise<void>>();
     expectTypeOf<StoreValue["afkTriggerNow"]>().toEqualTypeOf<(userIds: number[]) => Promise<number>>();
     expectTypeOf<StoreValue["captureAfkPoint"]>().toEqualTypeOf<() => Promise<AfkCapturedPoint>>();
-    expectTypeOf<StoreValue["startGenerator"]>().toEqualTypeOf<(config: GeneratorStartConfig) => Promise<GeneratorStatus>>();
   });
 
   it("settings, toasts, senha e atualizador", () => {

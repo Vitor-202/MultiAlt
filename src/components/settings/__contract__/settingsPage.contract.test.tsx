@@ -13,7 +13,6 @@ vi.mock("@tauri-apps/plugin-autostart", () => autostart);
 
 import { SettingsPage } from "../../pages/SettingsPage";
 import { SETTINGS_TABS, TAB_ORDER, type TabId } from "../tabs";
-import { ENABLE_ACCOUNT_GENERATOR } from "../../../featureFlags";
 import { setStore } from "../../../test-utils/renderWithStore";
 import { invokeMock, resetTauriMocks, setInvokeHandler } from "../../../test-utils/tauriMocks";
 import i18n from "../../../i18n";
@@ -46,7 +45,6 @@ const SECTIONS: Array<{ id: TabId; label: string; advanced: boolean; shown: bool
   { id: "developer", label: "Developer", advanced: true, shown: true },
   { id: "webserver", label: "Web Server", advanced: true, shown: true },
   { id: "watcher", label: "Watcher", advanced: true, shown: true },
-  { id: "generator", label: "Account Generator", advanced: true, shown: ENABLE_ACCOUNT_GENERATOR },
   { id: "isolation", label: "Isolation", advanced: true, shown: true },
   { id: "versions", label: "Versions", advanced: true, shown: true },
   { id: "optimization", label: "Optimization", advanced: true, shown: true },
@@ -109,7 +107,7 @@ describe("tabs.tsx", () => {
     expect(
       SETTINGS_TABS.map((t) => ({ id: t.id, label: t.label, advanced: t.advanced === true, group: t.group }))
     ).toEqual(SECTIONS.map(({ id, label, advanced, group }) => ({ id, label, advanced, group })));
-    expect(SETTINGS_TABS.filter((t) => !t.hidden).map((t) => t.id)).toEqual(VISIBLE.map((s) => s.id));
+    expect(SETTINGS_TABS.map((t) => t.id)).toEqual(VISIBLE.map((s) => s.id));
     expect(TAB_ORDER).toEqual(VISIBLE.map((s) => s.id));
   });
 });

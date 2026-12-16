@@ -161,7 +161,7 @@ export const WALKTHROUGH_STEPS: WalkthroughStep[] = [
   {
     id: "anti-afk",
     title: "Stay in game while you're away",
-    summary: "AFK Mode presses a key or clicks in each account's window from time to time, so Roblox doesn't kick it for being idle.",
+    summary: "AFK Mode presses a key or clicks in each account's window from time to time, to keep the session active while you are away.",
     points: ["It only starts when you press Start", "It works on the Roblox windows MultiAlt opened"],
     // A chave do Anti-AFK da barra do topo vem primeiro.
     targets: ["titlebar-afk", "nav-afk"],

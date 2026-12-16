@@ -2,7 +2,7 @@ import { formatLicenseDate, type LicenseStatus } from "./license";
 
 /**
  * Fidelidade da loja (docs/pro/README.md, seção 5): o tempo de PRO sem
- * interrupção dá desconto (3º mês 10%, 4º 15%, 5º em diante 20%), e mais de 3
+ * interrupção dá desconto (a tabela mora no servidor, Loja › Descontos; o app não cita número), e mais de 3
  * dias sem PRO depois do fim da key zera a sequência (`LOYALTY_GRACE` em
  * server/license/src/store/pricing.ts, que conta `agora - fim <= 3 dias`).
  *

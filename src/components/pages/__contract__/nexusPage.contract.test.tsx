@@ -164,7 +164,7 @@ describe("Nexus page: frame and server state", () => {
   it("is titled Nexus with what it is for as subtitle and leaves on Escape", async () => {
     const { onLeave } = renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Nexus" })).toBeInTheDocument();
-    expect(screen.getByText("Control your accounts in game through your script executor")).toBeInTheDocument();
+    expect(screen.getByText("Connect other tools and automations to MultiAlt")).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     expect(onLeave).toHaveBeenCalledTimes(1);
   });
@@ -892,7 +892,7 @@ describe("Nexus page: commands and Nexus.lua", () => {
   it("saves Nexus.lua, copies the path and says where it went", async () => {
     backend.overrides.export_nexus_lua = () => "C:/MultiAlt/Nexus.lua";
     const { store } = renderPage();
-    await openStep("Put Nexus.lua in your executor");
+    await openStep("Put Nexus.lua in your automation tool");
     await userEvent.click(screen.getByRole("button", { name: "Save Nexus.lua" }));
     await waitFor(() =>
       expect(store.addToast).toHaveBeenCalledWith("Nexus.lua saved in C:/MultiAlt/Nexus.lua (path copied)")
@@ -904,19 +904,19 @@ describe("Nexus page: commands and Nexus.lua", () => {
     setClipboard(vi.fn(async () => { throw new Error("denied"); }));
     backend.overrides.export_nexus_lua = () => "C:/MultiAlt/Nexus.lua";
     const { store } = renderPage();
-    await openStep("Put Nexus.lua in your executor");
+    await openStep("Put Nexus.lua in your automation tool");
     await userEvent.click(screen.getByRole("button", { name: "Save Nexus.lua" }));
     await waitFor(() => expect(store.addToast).toHaveBeenCalledWith("Nexus.lua saved in C:/MultiAlt/Nexus.lua"));
 
     backend.overrides.export_nexus_lua = () => "  ";
-    await openStep("Put Nexus.lua in your executor");
+    await openStep("Put Nexus.lua in your automation tool");
     await userEvent.click(screen.getByRole("button", { name: "Save Nexus.lua again" }));
     await waitFor(() => expect(store.addToast).toHaveBeenCalledWith("Nexus.lua saved in the app folder"));
 
     backend.overrides.export_nexus_lua = () => {
       throw "Nexus is disabled in this build";
     };
-    await openStep("Put Nexus.lua in your executor");
+    await openStep("Put Nexus.lua in your automation tool");
     await userEvent.click(screen.getByRole("button", { name: "Save Nexus.lua again" }));
     await waitFor(() =>
       expect(store.addToast).toHaveBeenCalledWith("Could not save Nexus.lua: Nexus is disabled in this build")

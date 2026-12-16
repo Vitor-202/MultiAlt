@@ -40,15 +40,6 @@ describe("feature flags", () => {
     expect(flags.ENABLE_WEBSERVER).toBe(true);
   });
 
-  it("keeps the paid account generator off unless the build turns it on", async () => {
-    let flags = await loadFlags({ VITE_ENABLE_ACCOUNT_GENERATOR: undefined });
-    expect(flags.ENABLE_ACCOUNT_GENERATOR).toBe(false);
-    flags = await loadFlags({ VITE_ENABLE_ACCOUNT_GENERATOR: "maybe" });
-    expect(flags.ENABLE_ACCOUNT_GENERATOR).toBe(false);
-    flags = await loadFlags({ VITE_ENABLE_ACCOUNT_GENERATOR: "true" });
-    expect(flags.ENABLE_ACCOUNT_GENERATOR).toBe(true);
-  });
-
   it("keeps avatar distribution on unless the build turns it off", async () => {
     let flags = await loadFlags({ VITE_ENABLE_AVATAR_BATCH: undefined });
     expect(flags.ENABLE_AVATAR_BATCH).toBe(true);

@@ -59,14 +59,6 @@ const REMOTE = {
   pastError: null as string | null,
 };
 
-/** A lista de terceiros (`versions_third_party_hashes`), só depois do clique. */
-const THIRD_PARTY = [
-  { binaryType: "WindowsPlayer", versionHash: "version-3333333333333333", displayVersion: "1.9.5", deployDate: null, channel: "LIVE" },
-  { binaryType: "WindowsPlayer", versionHash: "version-4444444444444444", displayVersion: "0.1.0", deployDate: null, channel: "LIVE" },
-];
-
-const LOAD_HASHES = "Load hashes of older builds";
-
 const calls = (cmd: string) => invokeMock.mock.calls.filter(([name]) => name === cmd);
 
 /** Routes the dialog's backend calls; `overrides` wins per command. */
@@ -287,15 +279,13 @@ describe("VersionsDialog — browse tab", () => {
     expect(await screen.findByText("Could not load previous versions: HTTP 500")).toBeInTheDocument();
   });
 
-  // Decisão do dono (09/12/2026): a lista padrão vem só do Roblox; quem joga sem
-  // pedir nada nunca fala com a lista de terceiros.
-  it("opening Browse asks only for Roblox's list, never the third-party one", async () => {
+  // Decisão do dono (09/12/2026, e 14/12/2026 sem a lista de terceiros): a lista vem só do Roblox.
+  it("opening Browse asks only for Roblox's list", async () => {
     renderDialog();
     await userEvent.click(screen.getByRole("button", { name: "Browse" }));
     await screen.findByText("1.9.5");
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(calls("versions_list_remote")).toHaveLength(1);
-    expect(calls("versions_third_party_hashes")).toHaveLength(0);
     expect(document.body.textContent ?? "").not.toMatch(/weao/i);
   });
 
@@ -308,46 +298,13 @@ describe("VersionsDialog — browse tab", () => {
     expect(within(row).getByRole("button", { name: "Install" })).toBeDisabled();
   });
 
-  it("fills in hidden hashes from the third-party list only after the click", async () => {
-    backend({ versions_third_party_hashes: THIRD_PARTY });
+  it("says older builds are listed without a hash and offers no third-party button", async () => {
     renderDialog();
     await userEvent.click(screen.getByRole("button", { name: "Browse" }));
     await screen.findByText("1.9.5");
-    expect(calls("versions_third_party_hashes")).toHaveLength(0);
-    expect(screen.getByText(/third-party list/)).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: LOAD_HASHES }));
-    await waitFor(() => expect(calls("versions_third_party_hashes")).toHaveLength(1));
-    const row = (await screen.findByText(/version-3333333333333333/)).closest("li") as HTMLElement;
-    expect(within(row).getByText("1.9.5")).toBeInTheDocument();
-    expect(within(row).getByText("Third-party hash")).toBeInTheDocument();
-    // Só preenche o que o Roblox listou: a build que ele não lista não aparece.
-    expect(screen.queryByText(/version-4444444444444444/)).not.toBeInTheDocument();
-
-    await userEvent.click(within(row).getByRole("button", { name: "Install" }));
-    await waitFor(() =>
-      expect(invokeMock).toHaveBeenCalledWith(
-        "versions_install",
-        expect.objectContaining({ channel: "LIVE", versionHash: "version-3333333333333333", displayVersion: "1.9.5" })
-      )
-    );
-  });
-
-  it("keeps Roblox's list and says so kindly when the third-party list fails", async () => {
-    backend({
-      versions_third_party_hashes: () => {
-        throw "error sending request for url (https://example.invalid/past)";
-      },
-    });
-    const { store } = renderDialog();
-    await userEvent.click(screen.getByRole("button", { name: "Browse" }));
-    await screen.findByText("1.9.5");
-    await userEvent.click(screen.getByRole("button", { name: LOAD_HASHES }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the third-party hash list");
-    expect(screen.queryByText(/error sending request/)).not.toBeInTheDocument();
-    expect(screen.getByText("1.9.5")).toBeInTheDocument();
-    expect(screen.getByText("2.0.0")).toBeInTheDocument();
-    expect(store.addToast).not.toHaveBeenCalled();
+    expect(screen.getByText(/listed without one/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /older builds/i })).not.toBeInTheDocument();
+    expect(document.body.textContent ?? "").not.toMatch(/third-party/i);
   });
 
   it("lists Roblox's deploy history with a short note when the current build service is out of reach", async () => {

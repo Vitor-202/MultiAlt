@@ -1,17 +1,15 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 
 vi.mock("../../store", async () => (await import("../../test-utils/renderWithStore")).storeModuleMock());
 
-import { StatusBar, generatorChipTooltip } from "./StatusBar";
+import { StatusBar } from "./StatusBar";
 import {
   defaultSettings,
   groupAccounts,
   makeAccount,
   makeBottingStatus,
-  makeGeneratorStatus,
   setStore,
 } from "../../test-utils/renderWithStore";
 import { TONE_STYLES } from "../../utils/toastTone";
@@ -42,15 +40,6 @@ function counter(label: string): string {
   );
   // O span do contador e o unico com esse texto exato; ancestrais tem mais.
   return (matches[0]?.textContent ?? "").replace(/\s+/g, " ").trim();
-}
-
-/** Texto do indicador do gerador, pedaco a pedaco, na ordem em que aparece. */
-function generatorLine(): string {
-  const host = screen.getByText("generating").closest("button");
-  return [...(host?.querySelectorAll("span") ?? [])]
-    .map((span) => (span.textContent ?? "").replace(/\s+/g, " ").trim())
-    .filter(Boolean)
-    .join(" ");
 }
 
 /** Liga ShowPresence e monta a barra com o mapa de presenca informado. */
@@ -158,41 +147,6 @@ describe("StatusBar", () => {
     expect(screen.getByText("next -")).toBeInTheDocument();
   });
 
-  it("stays silent about the generator while it is not running", () => {
-    renderBar({ generatorStatus: makeGeneratorStatus({ active: false, totalGenerated: 4 }) });
-    expect(screen.queryByText("generating")).not.toBeInTheDocument();
-  });
-
-  it("keeps the paid generator visible in the footer while it runs", () => {
-    renderBar({
-      generatorStatus: makeGeneratorStatus({
-        active: true,
-        provider: "acme",
-        totalGenerated: 3,
-        maxAccounts: 10,
-        nextAttemptAtMs: Date.now() + 90_000,
-      }),
-    });
-    expect(generatorLine()).toMatch(/^generating 3\/10 next 1:(29|30)$/);
-  });
-
-  it("shows the running total when the generator has no target", () => {
-    renderBar({
-      generatorStatus: makeGeneratorStatus({ active: true, totalGenerated: 2, maxAccounts: 0 }),
-    });
-    expect(generatorLine()).toBe("generating 2 next -");
-  });
-
-  it("reopens the generator dialog from the footer indicator", async () => {
-    const store = setStore({
-      accounts: ACCOUNTS,
-      generatorStatus: makeGeneratorStatus({ active: true, provider: "acme" }),
-    });
-    render(<StatusBar />);
-    await userEvent.click(screen.getByRole("button", { name: /generating/ }));
-    expect(store.openGeneratorDialog).toHaveBeenCalledWith("provider");
-  });
-
   it("always shows the status-dot legend", () => {
     renderBar();
     for (const label of ["invalid", "idle 20d+", "launched", "online", "in game", "studio"]) {
@@ -260,22 +214,7 @@ describe("StatusBar — actionStatus", () => {
   });
 });
 
-/**
- * O mesmo chip cobre as duas funcoes de criar conta: o gerador pago (que gasta
- * saldo) e a criacao gratuita no formulario do Roblox. O texto unico dizia que
- * estava gastando saldo mesmo quando o que rodava era a gratuita.
- */
-describe("StatusBar — chip do gerador", () => {
-  it("says the paid generator is spending the provider balance", () => {
-    expect(generatorChipTooltip("bloxgen", (s: string) => s)).toMatch(/balance/);
-  });
-
-  it("does not claim the free signup flow is spending money", () => {
-    const text = generatorChipTooltip("", (s: string) => s);
-    expect(text).not.toMatch(/balance/);
-    expect(text).toMatch(/browser/);
-  });
-
+describe("StatusBar — legend icons", () => {
   it("shows an icon next to each color in the legend", () => {
     renderBar();
     for (const kind of ["invalid", "aged", "launched", "online", "ingame", "studio"]) {

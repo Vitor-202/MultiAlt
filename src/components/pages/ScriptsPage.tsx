@@ -337,7 +337,6 @@ export function ScriptsPage({ active, onLeave }: { active: boolean; onLeave: () 
       presenceByUserId: presence,
       launchedUserIds: [...(s.launchedByProgram ?? [])],
       botting: s.bottingStatus ?? null,
-      generator: s.generatorStatus ?? null,
       settings: redactSecretSettings(s.settings ?? {}),
     };
   }, []);
@@ -639,7 +638,6 @@ export function ScriptsPage({ active, onLeave }: { active: boolean; onLeave: () 
     store.presenceByUserId,
     store.launchedByProgram,
     store.bottingStatus,
-    store.generatorStatus,
     store.settings,
   ]);
 
@@ -919,7 +917,7 @@ export function ScriptsPage({ active, onLeave }: { active: boolean; onLeave: () 
     ) : (
       <>
         <span className="block text-[var(--panel-fg)] opacity-80">
-          {t("JavaScript automation that runs inside MultiAlt, not a Roblox executor or injector")}
+          {t("JavaScript automation that runs inside MultiAlt. It automates the app and does not touch the Roblox client.")}
         </span>
         <span className="block mt-0.5">
           {t(

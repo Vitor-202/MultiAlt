@@ -82,7 +82,6 @@ include!("commands/external_clients.rs");
 include!("commands/fastflag_allowlist.rs");
 include!("commands/focus_follow.rs");
 include!("commands/game_page.rs");
-include!("commands/generators.rs");
 include!("commands/group_join.rs");
 include!("commands/image_cache.rs");
 include!("commands/installer_guard.rs");
@@ -146,6 +145,7 @@ include!("commands/roblox_web.rs");
 include!("commands/account_report.rs");
 include!("commands/cpu_control.rs");
 include!("commands/live_measure.rs");
+include!("commands/exit_census.rs");
 // Preview ao vivo da Sessão (grátis, 06/12/2026): motor DWM com dono `Session`.
 include!("commands/session_preview.rs");
 include!("commands/memory_ceiling.rs");
@@ -515,6 +515,17 @@ fn on_app_exit(app: &AppHandle<Wry>) {
     if EXIT_HOOKS_DONE.swap(true, Ordering::SeqCst) {
         return;
     }
+    // Foto dos clientes abertos, antes de qualquer gancho (eles esvaziam o
+    // rastreamento). Só registra: `ExitCensus.log` (commands/exit_census.rs).
+    #[cfg(target_os = "windows")]
+    let census = if exit_census_wanted(EXITING_FOR_UPDATE.load(Ordering::SeqCst)) {
+        exit_census_snapshot()
+    } else {
+        // Saída para instalar atualização: o instalador reabre o app já; sem espera.
+        Vec::new()
+    };
+    #[cfg(target_os = "windows")]
+    let mut touches = ExitTouches::default();
     // Primeiro: gravação de contas que falhou e ainda não foi refeita. Não
     // fecha nada, só grava (RAM+ item B).
     flush_accounts_on_exit(app);
@@ -525,10 +536,10 @@ fn on_app_exit(app: &AppHandle<Wry>) {
     // do Multi Roblox, que o esvazia.
     #[cfg(target_os = "windows")]
     {
-        release_focus_follow_on_exit(app);
+        (touches.follow, touches.audio, touches.frames) = release_focus_follow_on_exit(app);
         // O teste do "medir ao vivo" em andamento volta antes de o controle de CPU soltar os clientes.
-        live_measure_release_on_exit(app);
-        release_cpu_control_on_exit(app);
+        touches.measure = live_measure_release_on_exit(app);
+        touches.cpu = release_cpu_control_on_exit(app);
         restore_roblox_settings_on_exit(app);
         cleanup_multi_roblox_on_exit(app);
     }
@@ -541,6 +552,9 @@ fn on_app_exit(app: &AppHandle<Wry>) {
     #[cfg(target_os = "macos")]
     cleanup_multi_roblox_on_exit(app);
     app.state::<chromium::ChromiumManager>().close_login_session();
+    // Por último: espera um pouco e anota quem continua aberto.
+    #[cfg(target_os = "windows")]
+    exit_census_finish(app, census, &touches);
 }
 
 /// Estado do safe mode de vídeo como a tela recebe (`WebviewSafeModeState` em
@@ -693,6 +707,10 @@ pub fn run() {
     if let Err(e) = accounts.load() {
         eprintln!("Warning: Failed to load accounts: {e}");
     }
+    // Um cadastro do criador que o app fechou (ou caiu) no meio: o usuário e a
+    // senha do diário viram "conta possível" no arquivo de resgate (não
+    // precisa do cofre aberto), e o lembrete da tela aponta o arquivo.
+    let _ = accounts.recover_pending_signups();
     match accounts.needs_password() {
         Ok(true) => eprintln!("Encrypted account file detected, password required"),
         Ok(false) => {}
@@ -901,6 +919,7 @@ pub fn run() {
             chromium::commands::relogin_account,
             // chromium/diagnose.rs
             chromium::diagnose::run_browser_diagnostics,
+            chromium::diagnose::repair_login_browser,
             // commands/account_api.rs
             batch_thumbnails,
             block_user,
@@ -1068,11 +1087,6 @@ pub fn run() {
             game_page_cmd::game_page_open_link,
             game_page_cmd::get_game_page,
             game_page_cmd::get_server_player_faces,
-            // commands/generators.rs
-            generator_test_key,
-            get_generator_status,
-            start_generator,
-            stop_generator,
             // commands/group_join.rs
             join_group,
             // commands/image_cache.rs
@@ -1245,7 +1259,6 @@ pub fn run() {
             get_usage_summary,
             // commands/versions.rs
             versions_check_outdated,
-            versions_executor_list,
             versions_install,
             versions_list_installed,
             versions_list_remote,
@@ -1254,7 +1267,6 @@ pub fn run() {
             versions_set_default,
             versions_set_label,
             versions_set_keep_outdated,
-            versions_third_party_hashes,
             versions_uninstall,
             // commands/watcher.rs
             start_watcher,

@@ -72,7 +72,7 @@ describe("Edição padrão: Nexus e Web Server aparecem e levam à versão compl
     expect(screen.getByRole("heading", { name: new RegExp(`^${title}`) })).toBeInTheDocument();
     expect(screen.getByText(what)).toBeInTheDocument();
     expect(screen.getByText("Free in the full version. To use this, switch to the full version.")).toBeInTheDocument();
-    const warning = screen.getByText(/some antivirus programs may flag the full version/);
+    const warning = screen.getByText(/they only come in the full edition/);
     const button = screen.getByRole("button", { name: "Switch to the full version" });
     // O aviso vem antes do botão, para a pessoa decidir sabendo.
     expect(warning.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

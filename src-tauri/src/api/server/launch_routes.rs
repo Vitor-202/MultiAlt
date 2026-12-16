@@ -142,7 +142,7 @@ async fn launch(ctx: &Ctx, account: &Account, request: LaunchRequest) -> Result<
     let ticket = crate::api::auth::get_auth_ticket(&account.security_token)
         .await
         .map_err(|e| Answer::bad_request(format!("Failed to get auth ticket: {e}")))?;
-    let pids_before = windows::get_roblox_pids();
+    let pids_before = windows::get_roblox_pids_before_launch();
 
     let (access_code, link_code) = if request.join_vip && !request.job_id.is_empty() {
         private_server_codes(&account.security_token, request.target, &request.job_id).await

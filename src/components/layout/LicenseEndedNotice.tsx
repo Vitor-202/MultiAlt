@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { CalendarClock, X } from "lucide-react";
 import { useTr } from "../../i18n/text";
 import { formatLicenseDate, type LicenseStatus } from "../../upgrade/license";
 import { currentLicenseStatus, reloadLicenseStatus, useLicenseWatch } from "../../upgrade/licenseWatch";
+import { openRenewalPage } from "../../upgrade/renewalCheck";
 import { loyaltyGrace } from "../../upgrade/loyaltyStreak";
+import { AlreadyRenewedButton } from "../../upgrade/AlreadyRenewedButton";
 
 /** O fim (segundos Unix) da key cujo aviso já apareceu: uma vez por key. */
 export const LICENSE_ENDED_NOTICE_SEEN_KEY = "multialt.licenseEndedNoticeSeen";
@@ -68,11 +69,12 @@ export function LicenseEndedNotice() {
         type="button"
         className="app-banner-action"
         onClick={() => {
-          void invoke("license_open_store").catch(() => undefined);
+          void openRenewalPage("license_open_store").catch(() => undefined);
         }}
       >
         {t("Renew")}
       </button>
+      <AlreadyRenewedButton variant="ghost" size="sm" />
       <button type="button" className="app-banner-dismiss" onClick={() => setDismissed(true)} aria-label={t("Dismiss")} title={t("Dismiss")}>
         <X size={14} strokeWidth={2} aria-hidden="true" />
       </button>

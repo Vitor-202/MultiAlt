@@ -115,7 +115,7 @@ export function bumpForKind(kind) {
 }
 
 /**
- * Tudo o que o passo "Resolve bump and channel" do release-v4.yml decide:
+ * Tudo o que o passo de resolver bump e canal decide:
  * tipo, bump e canal. `message` é a mensagem do commit que disparou a
  * release; `labels` e `prBody`, do PR que levou o commit para a `main`.
  */

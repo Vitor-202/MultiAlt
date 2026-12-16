@@ -119,6 +119,8 @@ const PhoneRemoteApprovalPro = proOnly(() =>
 );
 // Aviso do desligamento do PC pedido pelo celular, com Cancelar (item A, fatia 3).
 const PcPowerWarningPro = proOnly(() => Promise.resolve({} as Record<string, import("react").ComponentType<any> & ((...args: any[]) => any) & Record<string, any>>).then((m) => m.PcPowerWarning));
+// A faixa "o celular está jogando" com o botão Parar (item C).
+const PhonePlayBannerPro = proOnly(() => Promise.resolve({} as Record<string, import("react").ComponentType<any> & ((...args: any[]) => any) & Record<string, any>>).then((m) => m.PhonePlayBanner));
 // As cores do tema vão para a página do celular (MultiAlt de bolso).
 const PhoneThemeSyncPro = proOnly(() => Promise.resolve({} as Record<string, import("react").ComponentType<any> & ((...args: any[]) => any) & Record<string, any>>).then((m) => m.PhoneThemeSync));
 const LicenseFreeModeBannerPro = PRO_COMPILED
@@ -354,6 +356,11 @@ function AppShell() {
             <PcPowerWarningPro />
           </Lazy>
         ) : null}
+        {PhonePlayBannerPro ? (
+          <Lazy>
+            <PhonePlayBannerPro />
+          </Lazy>
+        ) : null}
         {PhoneRemoteApprovalPro ? (
           <Lazy>
             <PhoneRemoteApprovalPro />
@@ -448,11 +455,7 @@ function AppShell() {
         <ActionResultsDialog open={store.actionReport !== null} onClose={() => store.setActionReport(null)} />
         <MissingAssetsDialog />
         <AfkModeDialog />
-        <GeneratorDialog
-          open={store.generatorDialogOpen}
-          onClose={() => store.setGeneratorDialogOpen(false)}
-          initialTab={store.generatorDialogTab}
-        />
+        <GeneratorDialog open={store.generatorDialogOpen} onClose={() => store.setGeneratorDialogOpen(false)} />
         <VersionsDialog open={store.versionsDialogOpen} onClose={() => store.setVersionsDialogOpen(false)} />
         <DiagnosticsDialog open={store.diagnosticsOpen} onClose={() => store.setDiagnosticsOpen(false)} />
         <DiagnosticsDialog

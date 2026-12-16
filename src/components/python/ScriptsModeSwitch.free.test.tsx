@@ -26,7 +26,7 @@ describe("ScriptsModeSwitch in the free build", () => {
     const open = vi.spyOn(upgrade, "openUpgradeDialog");
     const onChange = vi.fn();
     render(<ScriptsModeSwitch mode="javascript" onChange={onChange} />);
-    const python = screen.getByRole("tab", { name: /Roblox Player automation \(Python\)/ });
+    const python = screen.getByRole("tab", { name: /Window and launch automation \(Python\)/ });
     expect(within(python).getByTestId("pro-badge")).toBeInTheDocument();
     await userEvent.click(python);
     expect(open).toHaveBeenCalledWith("python_scripts");

@@ -242,8 +242,6 @@ mod settings_reset_tests {
         NormalFastFlagsJson={\"FFlagX\":true}\n\
         MemoryLimit=4096\n\
         FollowFocus=true\n\
-        [BloxGen]\n\
-        ApiKey=secret-key\n\
         [Webhook]\n\
         Url=https://discord.com/api/webhooks/1/abc\n\
         Enabled=true\n\
@@ -283,13 +281,12 @@ mod settings_reset_tests {
             "Isolation.BackupMachineGuid",
             "Isolation.BackupNetworkAddress",
             "Isolation.BackupAdapterId",
-            "BloxGen.ApiKey",
             "Webhook.Url",
             "Generator.SignupUsernameNext",
         ] {
             assert!(!scope.contains(protected), "{protected} must never be reset");
         }
-        for section in ["Webhook", "AccountControl", "Python", "Prompts", "Live", "Recordings", "Generator", "BloxGen"] {
+        for section in ["Webhook", "AccountControl", "Python", "Prompts", "Live", "Recordings", "Generator"] {
             assert!(
                 !scope.iter().any(|k| k.starts_with(&format!("{section}."))),
                 "section {section} lives outside the Settings page"
@@ -335,7 +332,6 @@ mod settings_reset_tests {
             ("WebServer", "Password", "hunter2"),
             ("Isolation", "BackupMachineGuid", "1111-2222"),
             ("Isolation", "BackupNetworkAddress", "AABBCC"),
-            ("BloxGen", "ApiKey", "secret-key"),
             ("Webhook", "Url", "https://discord.com/api/webhooks/1/abc"),
             ("Webhook", "Enabled", "true"),
             ("Afk", "Key", "F"),

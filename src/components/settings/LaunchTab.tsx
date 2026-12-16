@@ -151,7 +151,7 @@ export function LaunchTab({ s }: { s: UseSettingsReturn }) {
         }}
         disabled={serialLaunch}
         label="Random delay between accounts"
-        description="Each wait between two accounts is a new time between Delay between accounts and the top below, so the launches do not follow a fixed rhythm."
+        description="Each wait between two accounts is a new time between Delay between accounts and the top below."
       />
       {joinDelayRandom && !serialLaunch && (
         <NumberField
@@ -233,7 +233,7 @@ export function LaunchTab({ s }: { s: UseSettingsReturn }) {
           checked={s.get("General", "ClearRobloxSignInBeforeLaunch", "true") !== "false"}
           onChange={(v) => s.setBool("General", "ClearRobloxSignInBeforeLaunch", v)}
           label="Clear the last Roblox sign-in before launching"
-          description="Removes the last signed-in account from Roblox's own files, so a captcha doesn't show another account's name. Only when no Roblox window is open; the rest of Roblox's settings stay."
+          description="Removes the last signed-in account from Roblox's own files, so the next sign-in doesn't show another account's name. Only when no Roblox window is open; the rest of Roblox's settings stay."
         />
       )}
       <Toggle

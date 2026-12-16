@@ -81,6 +81,38 @@ describe("AccountUtilsDialog", () => {
     expect(invokeMock).not.toHaveBeenCalledWith("change_password", expect.anything());
   });
 
+  it("asks again, and only then forces the sign out, when the account is in game", async () => {
+    promptAnswers.confirm = true;
+    const store = renderDialog();
+    vi.mocked(store.refreshCookie).mockRejectedValueOnce(
+      "This account has a client open: signing out its other sessions can disconnect it."
+    );
+    await openTab("Security");
+
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    await waitFor(() => expect(store.refreshCookie).toHaveBeenCalledTimes(2));
+    expect(store.refreshCookie).toHaveBeenNthCalledWith(1, ACCOUNT.UserID);
+    expect(store.refreshCookie).toHaveBeenNthCalledWith(2, ACCOUNT.UserID, true);
+    expect(confirmMock).toHaveBeenCalledTimes(2);
+    expect(String(confirmMock.mock.calls[1][0])).toMatch(/in game/i);
+  });
+
+  it("leaves a playing account alone when the second question is refused", async () => {
+    const store = renderDialog();
+    vi.mocked(store.refreshCookie).mockRejectedValueOnce(
+      "This account has a client open: signing out its other sessions can disconnect it."
+    );
+    // A primeira pergunta é respondida com sim, a segunda com não.
+    confirmMock.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    await openTab("Security");
+
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(2));
+    expect(store.refreshCookie).toHaveBeenCalledTimes(1);
+  });
+
   it("changes the Roblox password once confirmed", async () => {
     promptAnswers.confirm = true;
     renderDialog();

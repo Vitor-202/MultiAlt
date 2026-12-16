@@ -74,9 +74,7 @@ fn b04_builds_come_only_from_the_roblox_setup_cdn() {
     assert!(lit.iter().any(|l| l == "{}{}-{}"), "package url = base + hash + '-' + file");
     // Every URL literal of the file is the setup CDN (the http one is the
     // BaseUrl inside AppSettings.xml). Since 09/12/2026 nothing else: the
-    // version list is Roblox's own DeployHistory on the same CDN, and the
-    // third-party hash list lives in `third_party_versions.rs`, reached only
-    // from an explicit click.
+    // version list is Roblox's own DeployHistory on the same CDN.
     for url in lit.iter().filter(|l| l.contains("://")) {
         let ok = url.starts_with("https://setup-aws.rbxcdn.com")
             || url.contains("<BaseUrl>http://www.roblox.com</BaseUrl>");

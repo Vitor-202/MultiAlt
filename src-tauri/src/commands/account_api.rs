@@ -9,7 +9,8 @@
 // - ação na conta usa `run_with_session_retry`: no máximo uma renovação e uma
 //   nova tentativa, e só quando o erro é de sessão;
 // - o único outro ponto que renova é o "Sign out of other sessions" explícito
-//   (`refresh_cookie`).
+//   (`refresh_cookie`), e com cliente aberto da conta ele só segue depois de
+//   uma segunda confirmação (`refresh_client_gate`); o lote pula essa conta.
 
 use std::future::Future;
 
@@ -276,10 +277,47 @@ async fn unlock_pin(state: tauri::State<'_, AccountStore>, user_id: i64, pin: St
     .await
 }
 
+/// O que `refresh_cookie` devolve para a conta que está jogando. A tela
+/// reconhece o trecho "has a client open" (`refreshBlockedByClient`).
+const CLIENT_OPEN_REFRESH_ERROR: &str =
+    "This account has a client open: signing out its other sessions can disconnect it.";
+
+/// Renovar a sessão encerra as outras sessões da conta e pode derrubar o cliente
+/// que está jogando. Com cliente aberto, só segue quem já confirmou; sem
+/// confirmação volta o erro acima e a tela pergunta (Sign out) ou pula a conta
+/// (lote e passada automática). Pergunta, nunca recusa sem motivo.
+fn refresh_client_gate(has_open_client: bool, confirmed: bool) -> Result<(), String> {
+    if has_open_client && !confirmed {
+        return Err(CLIENT_OPEN_REFRESH_ERROR.to_string());
+    }
+    Ok(())
+}
+
+/// A conta tem um cliente do Roblox aberto agora (o que o app rastreia, ainda
+/// vivo). Se não deu para ver os processos, vale "talvez": melhor perguntar.
+#[cfg(target_os = "windows")]
+fn account_has_open_client(user_id: i64) -> bool {
+    let Some(pid) = platform::windows::tracker().get_pid(user_id) else {
+        return false;
+    };
+    platform::windows::try_get_roblox_pids().map_or(true, |alive| alive.contains(&pid))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn account_has_open_client(_user_id: i64) -> bool {
+    false
+}
+
 /// "Sign out of other sessions": a renovação explícita, atrás de confirmação
-/// na tela. Derruba as outras sessões da conta por desenho.
+/// na tela. Derruba as outras sessões da conta por desenho; com cliente aberto
+/// pede uma segunda confirmação (`confirmed`).
 #[tauri::command]
-async fn refresh_cookie(state: tauri::State<'_, AccountStore>, user_id: i64) -> Result<bool, String> {
+async fn refresh_cookie(
+    state: tauri::State<'_, AccountStore>,
+    user_id: i64,
+    confirmed: Option<bool>,
+) -> Result<bool, String> {
+    refresh_client_gate(account_has_open_client(user_id), confirmed.unwrap_or(false))?;
     refresh_account_session(state.inner(), user_id).await?;
     Ok(true)
 }
@@ -1717,6 +1755,29 @@ mod account_api_tests {
         ] {
             assert!(!is_auth_session_error(message), "should not match: {message}");
         }
+    }
+
+    #[test]
+    fn a_playing_account_is_only_signed_out_after_a_second_yes() {
+        // Cliente aberto sem confirmação: pergunta (erro que a tela reconhece).
+        let asked = refresh_client_gate(true, false).unwrap_err();
+        assert!(asked.contains("has a client open"), "{asked}");
+        assert!(!is_auth_session_error(&asked), "it must not look like a dead session");
+        // Já confirmou, ou não há cliente: segue.
+        assert!(refresh_client_gate(true, true).is_ok());
+        assert!(refresh_client_gate(false, false).is_ok());
+        assert!(refresh_client_gate(false, true).is_ok());
+    }
+
+    #[test]
+    fn the_explicit_sign_out_checks_for_an_open_client_before_renewing() {
+        let src = include_str!("account_api.rs");
+        let prod = &src[..src.find("#[cfg(test)]").unwrap()];
+        let command = &prod[prod.find("async fn refresh_cookie(").unwrap()..];
+        let command = &command[..command.find("Ok(true)").unwrap()];
+        let gate = command.find("refresh_client_gate(account_has_open_client(user_id)").expect("the gate");
+        let renew = command.find("refresh_account_session(").expect("the renewal");
+        assert!(gate < renew, "ask first, renew after");
     }
 
     #[test]

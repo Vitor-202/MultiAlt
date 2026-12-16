@@ -20,15 +20,6 @@ describe("FaqDialog", () => {
     expect(screen.getAllByRole("term").length).toBeGreaterThanOrEqual(5);
   });
 
-  // Investigação das contas trancadas (06/12/2026): as dicas de suporte
-  // ficam no app, sem rede.
-  it("explains why Roblox locks accounts and how to lower the chance", () => {
-    render(<FaqDialog open onClose={vi.fn()} onReplayWalkthrough={vi.fn()} />);
-    expect(screen.getByText("Why did Roblox lock my account?")).toBeInTheDocument();
-    expect(screen.getByText(/do not use a VPN or proxy/)).toBeInTheDocument();
-    expect(screen.getByText(/unlock it on roblox\.com/)).toBeInTheDocument();
-  });
-
   it("keeps the walkthrough one click away", async () => {
     const onClose = vi.fn();
     const onReplay = vi.fn();

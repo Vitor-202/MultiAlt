@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import { ChevronRight, FileText, File as FileIcon, Globe, KeyRound, Package, Plus, Smartphone, UserPlus, Wand2 } from "lucide-react";
+import { ChevronRight, FileText, File as FileIcon, Globe, KeyRound, Package, Plus, Smartphone, UserPlus } from "lucide-react";
 import { useEscapeStack } from "../../hooks/useEscapeStack";
 import { usePrompt } from "../../hooks/usePrompt";
 import { useTr } from "../../i18n/text";
 import { useStore } from "../../store";
-import { ENABLE_ACCOUNT_GENERATOR } from "../../featureFlags";
 import { ProBadge } from "../../upgrade/ProBadge";
 import { openUpgradeDialog } from "../../upgrade/upgradeDialogState";
 import { quickAddAccount } from "../../utils/quickAdd";
@@ -105,22 +104,13 @@ export function AddAccountDialog({ open, onClose }: AddAccountDialogProps) {
   const create: Entry[] = [
     {
       key: "create",
-      title: t("Create Accounts"),
-      hint: t("Create Roblox accounts with the sign-up form filled in for you."),
+      title: t("Fill sign-up form"),
+      hint: t("The app fills in Roblox's sign-up form for you. You solve the CAPTCHA, verify the account and press Create Account."),
       icon: <UserPlus size={15} />,
       badge: <ProBadge feature="account_creator" />,
       run: () => (openUpgradeDialog("account_creator")),
     },
   ];
-  if (ENABLE_ACCOUNT_GENERATOR) {
-    create.push({
-      key: "generator",
-      title: t("Account Generator"),
-      hint: t("Paid — buys ready-made accounts from BloxGen (third party, API key)"),
-      icon: <Wand2 size={15} />,
-      run: () => store.openGeneratorDialog("provider"),
-    });
-  }
 
   const versions: Entry = {
     key: "versions",

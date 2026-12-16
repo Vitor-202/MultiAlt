@@ -4,6 +4,7 @@ import { useModalClose, type ModalCloseState } from "../../hooks/useModalClose";
 import { useStore, type AfkModeDialogState } from "../../store";
 import { useBackdropClose } from "../../hooks/useBackdropClose";
 import { useTr } from "../../i18n/text";
+import { ModalPortal } from "../ui/ModalPortal";
 
 /**
  * O Modo AFK aberto por cima da tela (`store.afkModeDialog`). O conteúdo é o
@@ -29,28 +30,30 @@ export function AfkModeDialog() {
   const openingKey = [shown.tab, (shown.targetUserIds ?? []).join(","), shown.adoptRunning ? "adopt" : "", placeId ?? ""].join("|");
 
   return (
-    <div
-      className={`modal-layer z-[70] bg-black/60 backdrop-blur-sm ${closing ? "animate-fade-out" : "animate-fade-in"}`}
-      {...backdrop}
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("AFK Mode")}
-        className={`theme-modal-scope theme-panel flex flex-col overflow-hidden rounded-2xl border theme-border shadow-2xl w-[1120px] max-w-[calc(100vw-24px)] h-[740px] max-h-[var(--modal-max-h)] ${
-          closing ? "animate-scale-out" : "animate-scale-in"
-        }`}
+    <ModalPortal>
+      <div
+        className={`modal-layer z-[70] bg-black/60 backdrop-blur-sm ${closing ? "animate-fade-out" : "animate-fade-in"}`}
+        {...backdrop}
       >
-        <AfkModeView
-          key={openingKey}
-          variant="modal"
-          initialTab={shown.tab}
-          targetUserIds={shown.targetUserIds}
-          adoptRunning={shown.adoptRunning}
-          initialPlaceId={placeId}
-          onClose={handleClose}
-        />
-      </section>
-    </div>
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("AFK Mode")}
+          className={`theme-modal-scope theme-panel flex flex-col overflow-hidden rounded-2xl border theme-border shadow-2xl w-[1120px] max-w-[calc(100vw-24px)] h-[740px] max-h-[var(--modal-max-h)] ${
+            closing ? "animate-scale-out" : "animate-scale-in"
+          }`}
+        >
+          <AfkModeView
+            key={openingKey}
+            variant="modal"
+            initialTab={shown.tab}
+            targetUserIds={shown.targetUserIds}
+            adoptRunning={shown.adoptRunning}
+            initialPlaceId={placeId}
+            onClose={handleClose}
+          />
+        </section>
+      </div>
+    </ModalPortal>
   );
 }

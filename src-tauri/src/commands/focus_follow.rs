@@ -47,7 +47,7 @@ pub(crate) fn start_grid_snap_loop() {
 /// Ao fechar o app: cada cliente volta ao que o launch deu, o que o app mutou
 /// volta a tocar e as janelas da grade sem moldura recebem a moldura de volta.
 #[cfg(target_os = "windows")]
-fn release_focus_follow_on_exit(app: &AppHandle<Wry>) {
-    platform::windows::release_focus_follow(app.state::<SettingsStore>().inner());
-    platform::windows::release_borderless_windows();
+fn release_focus_follow_on_exit(app: &AppHandle<Wry>) -> (usize, usize, usize) {
+    let (followed, audio) = platform::windows::release_focus_follow(app.state::<SettingsStore>().inner());
+    (followed, audio, platform::windows::release_borderless_windows())
 }

@@ -49,7 +49,7 @@ describe("OutdatedVersionConfirm contract", () => {
     expect(buttons).toEqual([
       "Stop using this version (removes it as the default)",
       "Use the current version this time",
-      "Keep this version (my executor needs it)",
+      "Keep this version (my tool needs it)",
       "Open the old version anyway",
     ]);
     expect(screen.getByRole("button", { name: "Stop using this version (removes it as the default)" })).toHaveFocus();
@@ -57,7 +57,7 @@ describe("OutdatedVersionConfirm contract", () => {
 
   it.each([
     ["Stop using this version (removes it as the default)", "switch"],
-    ["Keep this version (my executor needs it)", "keep"],
+    ["Keep this version (my tool needs it)", "keep"],
     ["Use the current version this time", "current"],
     ["Open the old version anyway", "open-old"],
   ])("%s answers %s and closes", async (label, choice) => {

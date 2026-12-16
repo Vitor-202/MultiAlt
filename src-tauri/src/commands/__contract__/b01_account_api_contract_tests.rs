@@ -59,7 +59,8 @@ fn commands() -> Vec<(&'static str, bool, Vec<(String, String)>)> {
         ("get_auth_ticket", true, args(&[("user_id", "i64")])),
         ("check_pin", true, args(&[("user_id", "i64")])),
         ("unlock_pin", true, args(&[("user_id", "i64"), ("pin", "String")])),
-        ("refresh_cookie", true, args(&[("user_id", "i64")])),
+        // 14/12/2026: `confirmed` é o segundo "sim" da conta que está jogando.
+        ("refresh_cookie", true, args(&[("user_id", "i64"), ("confirmed", "Option<bool>")])),
         ("get_robux", true, args(&[("user_id", "i64")])),
         ("get_user_info", true, args(&[("user_id", "i64")])),
         ("get_user_profile_card", true, args(&[("user_id", "i64")])),

@@ -1191,7 +1191,9 @@ pub fn plan_window_title(current: &str, applied: Option<&str>, desired: Option<&
 
 /// O que o monitor precisa do sistema (dublê nos testes).
 pub trait ClientHealthOs {
-    fn alive_pids(&self) -> HashSet<u32>;
+    /// Os PIDs dos clientes abertos. `None` quando o Windows não deu a foto
+    /// dos processos: "não sei" nunca é "todos fecharam".
+    fn alive_pids(&self) -> Option<HashSet<u32>>;
     /// PID → log, para os PIDs sem log. `taken`: logs que já têm dono.
     fn locate_logs(&self, pids: &[u32], taken: &HashSet<std::path::PathBuf>) -> HashMap<u32, std::path::PathBuf>;
     fn read_log(&self, path: &std::path::Path, offset: u64, max: u64) -> Option<Vec<u8>>;
@@ -1672,7 +1674,12 @@ impl ClientHealthMonitor {
         if tracked.is_empty() && self.entries.is_empty() {
             return notices;
         }
-        let alive = os.alive_pids();
+        // Sem foto dos processos, esta passada não decide nada (nem queda, nem
+        // saída): se tratasse a lista vazia como "todos fecharam", a reconexão
+        // relançaria clientes vivos. A seguinte vê como as coisas estão.
+        let Some(alive) = os.alive_pids() else {
+            return notices;
+        };
         // Quem limpa o tracker (Watcher, launch) pode passar antes daqui. O
         // cliente que morreu assim ainda é visto uma última vez: sem isso a
         // queda sumia e a reconexão nem começava (relatos de 08/11/2026).
@@ -2105,8 +2112,8 @@ struct WindowsClientHealthOs;
 
 #[cfg(target_os = "windows")]
 impl ClientHealthOs for WindowsClientHealthOs {
-    fn alive_pids(&self) -> HashSet<u32> {
-        platform::windows::get_roblox_pids().into_iter().collect()
+    fn alive_pids(&self) -> Option<HashSet<u32>> {
+        platform::windows::try_get_roblox_pids().map(|pids| pids.into_iter().collect())
     }
     fn locate_logs(&self, pids: &[u32], taken: &HashSet<std::path::PathBuf>) -> HashMap<u32, std::path::PathBuf> {
         platform::windows::locate_logs_for_pids(pids, taken)
@@ -3327,6 +3334,8 @@ mod client_health_monitor_tests {
         dialogs: RefCell<HashMap<u32, Vec<ClientDialog>>>,
         /// Quando o Roblox gravou o último crash dump (nenhum: `None`).
         dump_at: RefCell<Option<i64>>,
+        /// A foto dos processos falha (o Windows recusa): `alive_pids` = `None`.
+        snapshot_failed: std::cell::Cell<bool>,
     }
 
     impl FakeOs {
@@ -3344,8 +3353,8 @@ mod client_health_monitor_tests {
     }
 
     impl ClientHealthOs for FakeOs {
-        fn alive_pids(&self) -> HashSet<u32> {
-            self.alive.borrow().clone()
+        fn alive_pids(&self) -> Option<HashSet<u32>> {
+            (!self.snapshot_failed.get()).then(|| self.alive.borrow().clone())
         }
         fn locate_logs(&self, pids: &[u32], taken: &HashSet<PathBuf>) -> HashMap<u32, PathBuf> {
             *self.locate_calls.borrow_mut() += 1;
@@ -3473,6 +3482,38 @@ mod client_health_monitor_tests {
         os.unhealthy.borrow_mut().insert(10);
         monitor.tick(&os, &[ours(1, 10)], T0 + 2_000);
         assert_eq!(detected(&monitor), Some(DropDetection::ClosedByApp));
+    }
+
+    /// Se a foto dos processos falha (o Windows recusa a lista), o que sai dela
+    /// vem vazio. Isso **não** é "todos os clientes fecharam": nesta passada o
+    /// monitor não decide nada, e a seguinte vê os clientes como estão.
+    #[test]
+    fn a_failed_process_snapshot_is_not_a_crash_of_every_client() {
+        let os = FakeOs::with_client(10, JOIN);
+        let mut monitor = ClientHealthMonitor::new();
+        monitor.tick(&os, &[ours(1, 10)], T0);
+        os.snapshot_failed.set(true);
+        let notices = monitor.tick(&os, &[ours(1, 10)], T0 + 2_000);
+        assert!(notices.is_empty(), "a failed snapshot must not report drops: {notices:?}");
+        assert!(!monitor.views()[&1].exited, "the client must not be marked as exited");
+        // A foto volta e o cliente continua lá: nada aconteceu.
+        os.snapshot_failed.set(false);
+        assert!(monitor.tick(&os, &[ours(1, 10)], T0 + 4_000).is_empty());
+        assert!(!monitor.views()[&1].exited);
+    }
+
+    /// A foto que falhou adia o aviso, não o apaga: o cliente que de fato
+    /// fechou continua sendo visto como queda na primeira foto boa.
+    #[test]
+    fn a_real_crash_is_still_seen_once_the_snapshot_works_again() {
+        let os = FakeOs::with_client(10, JOIN);
+        let mut monitor = ClientHealthMonitor::new();
+        monitor.tick(&os, &[ours(1, 10)], T0);
+        os.alive.borrow_mut().clear();
+        os.snapshot_failed.set(true);
+        assert!(monitor.tick(&os, &[ours(1, 10)], T0 + 2_000).is_empty());
+        os.snapshot_failed.set(false);
+        assert!(crash_of(&monitor.tick(&os, &[ours(1, 10)], T0 + 4_000)));
     }
 
     #[test]

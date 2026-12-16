@@ -13,4 +13,6 @@ fn live_audio_tick(_enabled: bool, _ours: &std::collections::HashSet<u32>, _acti
 pub(crate) fn live_audio_before_close(_pid: u32) {}
 
 /// Ao fechar o app.
-pub fn release_live_audio() {}
+pub fn release_live_audio() -> usize {
+    0
+}

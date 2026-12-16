@@ -104,7 +104,7 @@ describe("Join by following switch", () => {
   it("is on by default, reads the INI value and saves the change", async () => {
     const store = setStore({ settings: settingsWith(null) });
     render(<JoinByFollowingToggle />);
-    const box = screen.getByRole("checkbox", { name: "Join by following the player (helps avoid CAPTCHA)" });
+    const box = screen.getByRole("checkbox", { name: "Join through the player's profile" });
     expect(box).toBeChecked();
     await userEvent.click(box);
     await waitFor(() => expect(store.reloadSettings).toHaveBeenCalled());
@@ -112,7 +112,7 @@ describe("Join by following switch", () => {
     cleanup();
     setStore({ settings: settingsWith("false") });
     render(<JoinByFollowingToggle />);
-    expect(screen.getByRole("checkbox", { name: /Join by following/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Join through the player.s profile/ })).not.toBeChecked();
   });
 });
 

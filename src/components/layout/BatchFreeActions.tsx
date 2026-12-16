@@ -104,7 +104,7 @@ export function FriendDelayField({ delay }: { delay: ReturnType<typeof useFriend
         onKeyDown={(e) => {
           if (e.key === "Enter") delay.commit();
         }}
-        title={t("Roblox rate-limits new accounts. Slower is safer.")}
+        title={t("Seconds to wait between two friend requests.")}
         className="sidebar-input w-full text-[12px] tabular-nums"
       />
     </label>
@@ -288,9 +288,6 @@ export function MakeFriendsMenu({
         <div ref={fit.boxRef} className="ui-popover rounded-xl absolute bottom-0 end-full z-40 p-1.5 w-60 animate-scale-in max-h-72 overflow-y-auto">
           <FriendDelayField delay={delay} />
           <div className="ui-menu-sep" />
-          <p className="px-2 py-1 text-[11px] text-amber-300">
-            {t("New accounts that send many friend requests are often locked. Prefer accounts a few days old.")}
-          </p>
           <button
             onClick={() => handleMakeFriends("mesh", null)}
             disabled={count > MAX_MESH_ACCOUNTS}

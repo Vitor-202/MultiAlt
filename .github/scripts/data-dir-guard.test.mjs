@@ -90,7 +90,6 @@ describe("every repo launcher goes through the guard (audit of 04/12/2026)", asy
 
   it("a script that closes the installed MultiAlt checks game mode first", () => {
     const closers = files.filter((f) => /Get-Process roblox-account-manager[^"`]*Stop-Process/.test(f.src));
-    if (has("scripts/release-free.ts")) expect(closers.map((f) => f.name)).toContain("scripts/release-free.ts");
     for (const f of closers) expect(/assertNotGameMode\(/.test(f.src), `${f.name} closes MultiAlt without the game-mode guard`).toBe(true);
   });
 });

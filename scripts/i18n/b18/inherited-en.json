@@ -142,8 +142,7 @@
     "User:Pass Login",
     "Import Cookie",
     "Add Account",
-    "Quick Login",
-    "Account Generator"
+    "Quick Login"
   ],
   "Diálogo BulkCredentials": [
     "password"
@@ -153,21 +152,7 @@
     "IDLE",
     "RUNNING",
     "Idle",
-    "Provider",
-    "Generation",
-    "Stop after",
-    "accts",
-    "Starting",
-    "Generating",
-    "Adding account",
-    "Cooldown",
-    "Completed",
-    "Error",
-    "Generated",
-    "Next in",
-    "Recently added",
-    "Start Generator",
-    "Stop Generator"
+    "Error"
   ],
   "Diálogo Import": [
     "Added {{name}}",
@@ -344,13 +329,7 @@
     "Loading settings..."
   ],
   "Settings › Developer": [],
-  "Settings › Generator": [
-    "Endpoint",
-    "API Key",
-    "Account Type",
-    "Stop After",
-    "{{count}} generated"
-  ],
+  "Settings › Generator": [],
   "Settings › KeepInGame": [
     "advanced"
   ],

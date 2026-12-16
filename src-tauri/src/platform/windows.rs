@@ -62,8 +62,6 @@ include!("windows/external_clients.rs");
 
 // ── Versões, client settings, isolamento ─────────────────────────────────────
 include!("windows/versions.rs");
-// A lista de terceiros de hashes de builds: só por clique (decisão de 09/12/2026).
-include!("windows/third_party_versions.rs");
 include!("windows/client_settings.rs");
 include!("windows/settings_restore.rs");
 // Configurações avançadas do Roblox (lista permitida; aplicar no launch é PRO).

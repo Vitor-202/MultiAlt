@@ -308,7 +308,6 @@ async function buildStatus(trigger, full) {
     placeId: snapshot.placeId,
     jobId: snapshot.jobId,
     botting: snapshot.botting,
-    generator: snapshot.generator,
     accounts: snapshot.accounts.map((account) => {
       const state = Number(presence[String(account.userId)] ?? 0);
       return {
@@ -388,27 +387,6 @@ async function execute(name, args) {
       return { removed: await ram.invoke("remove_account", { userId: Number(args.userId) }) };
     case "move_to_group":
       return { moved: await moveToGroup(ids(args), String(args.group ?? "")) };
-    case "start_generator":
-      return ram.invoke("start_generator", {
-        provider: String(args.provider || "BloxGen"),
-        endpoint: String(args.endpoint ?? ""),
-        apiKey: String(args.apiKey ?? ""),
-        accountType: String(args.accountType ?? ""),
-        extraDelaySeconds: bounded(args.extraDelaySeconds, 1, 0, 3600),
-        targetGroup: String(args.targetGroup ?? ""),
-        maxAccounts: bounded(args.maxAccounts, 0, 0, 1000000),
-      });
-    case "stop_generator":
-      await ram.invoke("stop_generator");
-      return { ok: true };
-    case "generator_test_key":
-      return {
-        balance: await ram.invoke("generator_test_key", {
-          provider: String(args.provider || "BloxGen"),
-          endpoint: String(args.endpoint ?? ""),
-          apiKey: String(args.apiKey ?? ""),
-        }),
-      };
     case "start_botting":
       return ram.invoke("start_botting_mode", {
         userIds: ids(args),

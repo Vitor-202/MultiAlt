@@ -92,12 +92,12 @@ describe("IsolationTab — D7, D13, D15", () => {
     expect(full).toHaveTextContent(/Bloxstrap, Fishstrap and Voidstrap/);
   });
 
-  it("D13: the credits say inspired by, not adapted from", async () => {
+  it("D13: shows no third-party credits", async () => {
     renderTab();
     await userEvent.click(await screen.findByRole("button", { name: "Advanced" }));
-    expect(screen.getByText(/Cleanup and network-identifier rotation are inspired by/)).toBeInTheDocument();
-    expect(screen.getByText(/MAC rotation technique inspired by/)).toBeInTheDocument();
-    expect(screen.queryByText(/adapted from/)).toBeNull();
+    expect(screen.queryByText("Credits")).toBeNull();
+    expect(screen.queryByText(/inspired by/)).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("D15: the MachineGuid rotation warns that other programs may notice", async () => {

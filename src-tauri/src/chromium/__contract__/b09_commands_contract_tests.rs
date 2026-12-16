@@ -314,7 +314,7 @@ const COMMANDS: &[(&str, &str, &[&str])] = &[
     ("extract_browser_cookie", "chromium", &[]),
     ("close_login_browser", "chromium", &[]),
     ("extract_browser_login_password", "chromium", &[]),
-    ("import_userpass", "chromium", &["username", "password", "press_sign_in"]),
+    ("import_userpass", "chromium", &["username", "password"]),
     ("relogin_account", "chromium", &["user_id"]),
 ];
 

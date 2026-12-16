@@ -68,6 +68,28 @@
       "reason": "Invite link to the project's Discord server; link only."
     },
     {
+      "host": "fcm.googleapis.com",
+      "kind": "push",
+      "reason": "Chrome and Android browser push-notification service. Used only for exact hosts a browser registered and the validator accepts."
+    },
+    {
+      "host": "web.push.apple.com",
+      "kind": "push",
+      "reason": "Safari and iPhone browser push-notification service."
+    },
+    {
+      "host": "push.services.mozilla.com",
+      "subdomains": true,
+      "kind": "push",
+      "reason": "Firefox browser push-notification service (also updates.push.services.mozilla.com)."
+    },
+    {
+      "host": "notify.windows.com",
+      "subdomains": true,
+      "kind": "push",
+      "reason": "Edge browser push-notification service (Windows Notification Service, one host per region)."
+    },
+    {
       "host": "fonts.googleapis.com",
       "kind": "fonts",
       "reason": "Theme fonts loaded by the webview (an exception listed in docs/architecture.md)."
@@ -118,11 +140,6 @@
       "reason": "Region of a Roblox server IP in the Servers tab (external_host(\"ipwhois\"))."
     },
     {
-      "host": "core.bloxgen.net",
-      "kind": "third-party",
-      "reason": "Default endpoint of the account generator the user opts into (https only, private IPs refused)."
-    },
-    {
       "host": "youtube.com",
       "subdomains": true,
       "kind": "link",
@@ -132,13 +149,6 @@
       "host": "youtu.be",
       "kind": "link",
       "reason": "Social links allowed in announcements; never fetched."
-    },
-    {
-      "host": "weao.xyz",
-      "kind": "third-party",
-      "onlyIn": ["src-tauri/src/platform/windows/third_party_versions.rs"],
-      "token": "weao",
-      "reason": "Third-party list of Roblox build hashes. Contacted ONLY on explicit user action: the \"Load hashes of older builds\" button in Browse (/api/versions/past, versions_third_party_hashes) and loading the \"Your executor\" list in Settings > Versions (/api/status/exploits, versions_executor_list). Never on boot, launch, Roblox updates or when opening the versions screen; the default list comes from Roblox."
     },
     {
       "host": "tauri.localhost",

@@ -1,5 +1,5 @@
-// O texto da página da release, montado só com dados já lidos (sem rede). Mesmo texto que o passo
-// "Finalize release notes" do release-v4.yml publica; o workflow novo (release-prepare.yml) e o Lançar usam este módulo.
+// O texto da página da release, montado só com dados já lidos (sem rede). O workflow
+// (release-prepare.yml) e o Lançar usam este módulo.
 import { releaseKindHeader } from "./release-kind.mjs";
 
 export function buildReleaseBody({ kind, channel, tag, version, owner, repo, publishPortable, whatsNew, generatedBody, contributors }) {

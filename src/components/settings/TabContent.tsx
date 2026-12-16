@@ -7,7 +7,6 @@ import { AppTab } from "./AppTab";
 import { BackupsTab } from "./BackupsTab";
 import { ChecksTab } from "./ChecksTab";
 import { DeveloperTab } from "./DeveloperTab";
-import { GeneratorTab } from "./GeneratorTab";
 import { HomeTab } from "./HomeTab";
 import { IsolationTab } from "./IsolationTab";
 import { KeepInGameTab } from "./KeepInGameTab";
@@ -90,8 +89,6 @@ export function TabContent({ activeTab, s, loaded, onRequestEncryptionSetup, onR
         return <WebServerMoved />;
       case "watcher":
         return <WatcherTab s={s} />;
-      case "generator":
-        return <GeneratorTab s={s} />;
       case "isolation":
         return <IsolationTab s={s} />;
       case "versions":

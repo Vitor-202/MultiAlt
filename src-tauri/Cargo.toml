@@ -118,6 +118,10 @@ ring = "0.17"
 # Controle pelo celular (feature `phone-remote`, só PRO). snow 0.9 de propósito:
 # o 0.10 traz o p256/crypto-bigint opcionais no Cargo.lock e eles sobem o
 # typenum e o hybrid-array que a build grátis também usa (05/12/2026).
+# TURN (phone_remote/turn.rs): integridade STUN (HMAC-SHA1) e FINGERPRINT (CRC-32). Já estão no Cargo.lock.
+hmac = { version = "0.12", optional = true }
+sha1 = { version = "0.10", optional = true }
+crc32fast = { version = "1", optional = true }
 snow = { version = "0.9.6", optional = true, default-features = false, features = ["default-resolver", "aes-gcm", "sha2", "curve25519-dalek"] }
 qrcode = { version = "0.14", optional = true, default-features = false, features = ["svg"] }
 tokio-native-tls = { version = "0.3", optional = true }

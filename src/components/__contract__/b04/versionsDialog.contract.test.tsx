@@ -83,12 +83,10 @@ describe("VersionsDialog contract — opening", () => {
     }
   });
 
-  // 09/12/2026 (decisão do dono, de propósito): a lista vem do Roblox; a de
-  // terceiros não tem link na tela padrão, só o aviso ao lado do botão.
-  it("credits the downloader and links no third-party list", () => {
+  it("links no third-party list and shows no credits", () => {
     open();
-    expect(screen.getByRole("link", { name: "latte-soft/rdd" })).toHaveAttribute("href", "https://github.com/latte-soft/rdd");
-    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    expect(screen.queryByText(/adapted from/)).toBeNull();
   });
 
   it("shows nickname, else reported version, else the short hash", async () => {

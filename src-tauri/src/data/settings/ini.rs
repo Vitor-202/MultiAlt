@@ -144,6 +144,17 @@ impl IniFile {
         &mut self.sections[at]
     }
 
+    /// Apaga a seção inteira (e devolve se ela existia).
+    pub fn remove_section(&mut self, name: &str) -> bool {
+        match self.index_of(name) {
+            Some(i) => {
+                self.sections.remove(i);
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn get_section(&self, name: &str) -> Option<&IniSection> {
         self.index_of(name).map(|i| &self.sections[i])
     }

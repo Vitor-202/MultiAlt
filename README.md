@@ -1,7 +1,7 @@
 **English** | [Português](README.pt-BR.md)
 
 # MultiAlt — Roblox Account Manager
-![MultiAlt: every Roblox account in one list, with the account checks on the side](Images/screens/accounts.png)
+![MultiAlt (Roblox Account Manager): every Roblox account in one list, with the account checks on the side](Images/screens/accounts.png)
 
 <p align="center">
   <a href="https://multialt.net/get/readme/"><img src="Images/download-button.svg" alt="Download for Windows (.msi installer)" width="380"></a>
@@ -69,8 +69,8 @@ Browse roblox.com inside the app, signed in as the selected account.
 
 ## Keep accounts in the game
 
-### Anti-AFK (AFK mode)
-Sends a key **or a mouse click** to each account's window every few minutes so nobody gets kicked for being idle: no rejoin, no lost progress. Click point set once for all accounts or per account.
+### AFK mode
+Sends a key **or a mouse click** to each account's window every few minutes to keep each session active while you are away: no rejoin, no lost progress. Click point set once for all accounts or per account.
 
 ### Auto Rejoin
 Keeps your alts inside a server: every N minutes each alt is closed and relaunched, while your main accounts stay open and are never restarted.
@@ -106,7 +106,7 @@ Arrange every Roblox window in a grid across the monitors you choose, with the b
 Install Roblox builds side by side and choose the one to launch. Finds Bloxstrap, Fishstrap and Voidstrap installs.
 
 ### Pre-launch isolation
-Clears cache, registry traces, MachineGuid and MAC before each launch so one account doesn't inherit another's session (Windows, only when no client is open).
+Clears Roblox's cache and logs before each launch, and can change this PC's MachineGuid and MAC address with a backup you can restore, so accounts stay separate (Windows, only when no client is open).
 
 ### One-click optimization
 Easy setup checks your PC and applies a lighter setup to every client in one click, with one click to undo.
@@ -161,7 +161,7 @@ Save all your accounts to a file, protected by a password or not, and bring them
 
 ### Backups (create and restore) `PRO`
 
-### Account creator `PRO`
+### Sign-up autofill `PRO`
 
 ### Batch actions `PRO`
 
@@ -203,14 +203,14 @@ If the window ever opens blank, the app recovers by itself (or hold **Shift** wh
 
 # FAQ
 
-**Why is it flagged as a virus?**
-The app isn't code-signed, and tools that launch game processes are a common false positive for machine-learning antivirus models. Every release is scanned on VirusTotal and Windows Defender, and the `.msi` comes out clean. The code is public (Rust + Tauri) — you can audit it and build it yourself. Only download from the official GitHub releases.
+**Is the download safe?**
+Every release is verified on VirusTotal. The code is public (Rust + Tauri) — you can audit it and build it yourself. Only download from the official GitHub releases.
 
 **How do I turn on Multi Roblox?**
 Settings → `General` → `Multi Roblox` (with Roblox closed).
 
 **Why is Multi Roblox off by default?**
-Byfron has said multiple clients may be seen as suspicious behavior — turn it on at your own risk.
+Roblox may treat several clients at once differently from normal play, so it stays off until you turn it on.
 
 **Can I get banned for using this?**
 It doesn't break Roblox's Terms of Service, but some games forbid alts — check the game's rules first.
@@ -233,7 +233,7 @@ MultiAlt is actively maintained. What is planned next:
 - **FAQ inside the app** — quick answers without leaving MultiAlt.
 - **Your ideas** — suggestions with the most votes in [Discussions › Ideas](https://github.com/luanmacea/MultiAlt/discussions/categories/ideas) are the next candidates.
 
-What MultiAlt will **not** do: anything that breaks Roblox's rules, like cheats, exploits or buying items with Robux for you.
+What MultiAlt will **not** do: anything that breaks Roblox's rules, or spend Robux for you.
 
 # Community
 - **Chat, help and ideas:** join the [Discord server](https://discord.gg/NPvyWgKbfH).
@@ -256,12 +256,12 @@ The first `tauri dev`/`tauri build` compiles every Rust crate from scratch and c
 Screenshots of the app with test accounts. Click one to see it full size.
 
 <table>
-  <tr><td width="50%"><a href="Images/screens/accounts.png"><img src="Images/screens/accounts.png" alt="Accounts"></a><br><sub><b>Accounts</b></sub></td><td width="50%"><a href="Images/screens/choose-game.png"><img src="Images/screens/choose-game.png" alt="Choose game"></a><br><sub><b>Choose game</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/servers.png"><img src="Images/screens/servers.png" alt="Servers"></a><br><sub><b>Servers</b></sub></td><td width="50%"><a href="Images/screens/session.png"><img src="Images/screens/session.png" alt="Session"></a><br><sub><b>Session</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/afk-clicks.png"><img src="Images/screens/afk-clicks.png" alt="AFK clicks"></a><br><sub><b>AFK clicks</b></sub></td><td width="50%"><a href="Images/screens/auto-rejoin.png"><img src="Images/screens/auto-rejoin.png" alt="Auto Rejoin"></a><br><sub><b>Auto Rejoin</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/windows.png"><img src="Images/screens/windows.png" alt="Windows"></a><br><sub><b>Windows</b></sub></td><td width="50%"><a href="Images/screens/live.png"><img src="Images/screens/live.png" alt="MultiAlt Live"></a><br><sub><b>MultiAlt Live</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/overlay.png"><img src="Images/screens/overlay.png" alt="Overlay"></a><br><sub><b>Overlay</b></sub></td><td width="50%"><a href="Images/screens/discord.png"><img src="Images/screens/discord.png" alt="Discord alerts"></a><br><sub><b>Discord alerts</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/scripts.png"><img src="Images/screens/scripts.png" alt="Scripts"></a><br><sub><b>Scripts</b></sub></td><td width="50%"><a href="Images/screens/groups.png"><img src="Images/screens/groups.png" alt="Groups"></a><br><sub><b>Groups</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/avatars.png"><img src="Images/screens/avatars.png" alt="Avatars"></a><br><sub><b>Avatars</b></sub></td><td width="50%"><a href="Images/screens/theme.png"><img src="Images/screens/theme.png" alt="Theme"></a><br><sub><b>Theme</b></sub></td></tr>
-  <tr><td width="50%"><a href="Images/screens/settings.png"><img src="Images/screens/settings.png" alt="Settings"></a><br><sub><b>Settings</b></sub></td><td width="50%"></td></tr>
+  <tr><td width="50%"><a href="Images/screens/accounts.png"><img src="Images/screens/accounts.png" alt="MultiAlt (Roblox Account Manager): Accounts"></a><br><sub><b>Accounts</b></sub></td><td width="50%"><a href="Images/screens/choose-game.png"><img src="Images/screens/choose-game.png" alt="MultiAlt (Roblox Account Manager): Choose game"></a><br><sub><b>Choose game</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/servers.png"><img src="Images/screens/servers.png" alt="MultiAlt (Roblox Account Manager): Servers"></a><br><sub><b>Servers</b></sub></td><td width="50%"><a href="Images/screens/session.png"><img src="Images/screens/session.png" alt="MultiAlt (Roblox Account Manager): Session"></a><br><sub><b>Session</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/afk-clicks.png"><img src="Images/screens/afk-clicks.png" alt="MultiAlt (Roblox Account Manager): AFK clicks"></a><br><sub><b>AFK clicks</b></sub></td><td width="50%"><a href="Images/screens/auto-rejoin.png"><img src="Images/screens/auto-rejoin.png" alt="MultiAlt (Roblox Account Manager): Auto Rejoin"></a><br><sub><b>Auto Rejoin</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/windows.png"><img src="Images/screens/windows.png" alt="MultiAlt (Roblox Account Manager): Windows"></a><br><sub><b>Windows</b></sub></td><td width="50%"><a href="Images/screens/live.png"><img src="Images/screens/live.png" alt="MultiAlt (Roblox Account Manager): MultiAlt Live"></a><br><sub><b>MultiAlt Live</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/overlay.png"><img src="Images/screens/overlay.png" alt="MultiAlt (Roblox Account Manager): Overlay"></a><br><sub><b>Overlay</b></sub></td><td width="50%"><a href="Images/screens/discord.png"><img src="Images/screens/discord.png" alt="MultiAlt (Roblox Account Manager): Discord alerts"></a><br><sub><b>Discord alerts</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/scripts.png"><img src="Images/screens/scripts.png" alt="MultiAlt (Roblox Account Manager): Scripts"></a><br><sub><b>Scripts</b></sub></td><td width="50%"><a href="Images/screens/groups.png"><img src="Images/screens/groups.png" alt="MultiAlt (Roblox Account Manager): Groups"></a><br><sub><b>Groups</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/avatars.png"><img src="Images/screens/avatars.png" alt="MultiAlt (Roblox Account Manager): Avatars"></a><br><sub><b>Avatars</b></sub></td><td width="50%"><a href="Images/screens/theme.png"><img src="Images/screens/theme.png" alt="MultiAlt (Roblox Account Manager): Theme"></a><br><sub><b>Theme</b></sub></td></tr>
+  <tr><td width="50%"><a href="Images/screens/settings.png"><img src="Images/screens/settings.png" alt="MultiAlt (Roblox Account Manager): Settings"></a><br><sub><b>Settings</b></sub></td><td width="50%"></td></tr>
 </table>

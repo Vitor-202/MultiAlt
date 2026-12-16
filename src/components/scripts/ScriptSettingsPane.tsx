@@ -21,7 +21,7 @@ const PERMISSIONS: Array<{ key: PermissionKey; label: string; description: strin
     key: "allowInvoke",
     label: "Invoke Rust Commands",
     description:
-      "Runs app commands: add, edit or remove accounts, launch or kill clients, start Auto Rejoin, the generator and the local servers. Cookies and passwords are stripped from the results.",
+      "Runs app commands: add, edit or remove accounts, launch or kill clients, start Auto Rejoin and the local servers. Cookies and passwords are stripped from the results.",
   },
   {
     key: "allowHttp",

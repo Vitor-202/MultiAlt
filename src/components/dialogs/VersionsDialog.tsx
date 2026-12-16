@@ -27,7 +27,7 @@ interface InstalledVersion {
 
 /**
  * Uma build da lista do Roblox (`versions_list_remote`: clientsettings e DeployHistory). `versionHash` null = o Roblox
- * esconde o hash dela (desde 17/03/2026); só o botão da lista de terceiros o preenche.
+ * esconde o hash dela (desde 17/03/2026): a build aparece sem hash e sem instalar.
  */
 export interface RemoteVersion {
   binaryType: string;
@@ -35,8 +35,6 @@ export interface RemoteVersion {
   displayVersion: string | null;
   deployDate: string | null;
   channel: string;
-  /** O hash veio da lista de terceiros (botão "Load hashes of older builds"), não do Roblox. */
-  thirdParty?: boolean;
 }
 
 interface RemoteCatalog {
@@ -45,25 +43,6 @@ interface RemoteCatalog {
   pastError?: string | null;
   /** O clientsettings não respondeu: a lista é só o DeployHistory (erro cru, só no `title`). */
   catalogWarning?: string | null;
-}
-
-/**
- * Preenche os hashes que o Roblox esconde com os da lista de terceiros, pelo número da build. Só as builds que o
- * Roblox lista; hash que o Roblox publica nunca é trocado.
- */
-export function fillHiddenHashes(list: RemoteVersion[], thirdParty: RemoteVersion[]): RemoteVersion[] {
-  const byNumber = new Map<string, string>();
-  for (const entry of thirdParty) {
-    const hash = entry?.versionHash?.toLowerCase() ?? "";
-    if (entry?.displayVersion && /^version-[0-9a-f]{16}$/.test(hash) && !byNumber.has(entry.displayVersion)) {
-      byNumber.set(entry.displayVersion, hash);
-    }
-  }
-  return list.map((entry) => {
-    if (entry.versionHash || !entry.displayVersion) return entry;
-    const hash = byNumber.get(entry.displayVersion);
-    return hash ? { ...entry, versionHash: hash, thirdParty: true } : entry;
-  });
 }
 
 /** Evento `version-install-progress`. */
@@ -115,11 +94,6 @@ export function VersionsDialog({ open, onClose }: { open: boolean; onClose: () =
   /** A última busca do catálogo falhou (texto cru do backend, só no `title`). */
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const remoteRequested = useRef(false);
-  /** Hashes da lista de terceiros, só depois do clique (null = não pedidos). */
-  const [thirdParty, setThirdParty] = useState<RemoteVersion[] | null>(null);
-  const [thirdPartyLoading, setThirdPartyLoading] = useState(false);
-  /** O pedido à lista de terceiros falhou (texto cru do backend, só no `title`). */
-  const [thirdPartyError, setThirdPartyError] = useState<string | null>(null);
   const [running, setRunning] = useState<Record<string, InstallProgress>>({});
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [manualChannel, setManualChannel] = useState("LIVE");
@@ -143,8 +117,6 @@ export function VersionsDialog({ open, onClose }: { open: boolean; onClose: () =
     setEditing(null);
     remoteRequested.current = false;
     setRemoteError(null);
-    setThirdParty(null);
-    setThirdPartyError(null);
     void reloadInstalled();
     void (async () => {
       try {
@@ -193,20 +165,6 @@ export function VersionsDialog({ open, onClose }: { open: boolean; onClose: () =
       setRemoteError(String(error));
     } finally {
       setRemoteLoading(false);
-    }
-  }, []);
-
-  /** Só pelo botão: a lista de terceiros nunca é pedida ao abrir a tela. */
-  const loadThirdPartyHashes = useCallback(async () => {
-    setThirdPartyLoading(true);
-    try {
-      const list = await invoke<RemoteVersion[]>("versions_third_party_hashes");
-      setThirdParty(Array.isArray(list) ? list : []);
-      setThirdPartyError(null);
-    } catch (error) {
-      setThirdPartyError(String(error));
-    } finally {
-      setThirdPartyLoading(false);
     }
   }, []);
 
@@ -340,7 +298,6 @@ export function VersionsDialog({ open, onClose }: { open: boolean; onClose: () =
           <div className="flex items-center gap-2">
             <span className="text-[13px] font-medium text-[var(--ink)]">{entry.displayVersion ?? "—"}</span>
             <span className="ui-chip">{entry.binaryType}</span>
-            {entry.thirdParty ? <span className="ui-chip">{t("Third-party hash")}</span> : null}
           </div>
           <div className="truncate text-[11.5px] text-[var(--ink-muted)]">
             {hash ? <span className="font-mono">{hash}</span> : <span>{t("Hash hidden by Roblox")}</span>}
@@ -480,8 +437,8 @@ export function VersionsDialog({ open, onClose }: { open: boolean; onClose: () =
       </div>
     );
   } else if (tab === "browse") {
-    const current = fillHiddenHashes(windowsOnly(remote?.current), thirdParty ?? []);
-    const past = fillHiddenHashes(windowsOnly(remote?.past), thirdParty ?? []);
+    const current = windowsOnly(remote?.current);
+    const past = windowsOnly(remote?.past);
     const anyHidden = [...windowsOnly(remote?.current), ...windowsOnly(remote?.past)].some((v) => !v.versionHash);
     body = (
       <div className="space-y-3">
@@ -520,23 +477,9 @@ export function VersionsDialog({ open, onClose }: { open: boolean; onClose: () =
               <ul className="divide-y divide-[var(--hairline)]">{past.map(remoteRow)}</ul>
             </section>
             {anyHidden ? (
-              <section className="space-y-2">
-                <p className="text-[12.5px] text-[var(--ink-muted)]">
-                  {t(
-                    "Roblox no longer publishes the hash of older builds. This button fills them in from a third-party list, which is contacted only when you click it."
-                  )}
-                </p>
-                <Button size="sm" disabled={thirdPartyLoading} onClick={() => void loadThirdPartyHashes()}>
-                  {thirdPartyLoading ? t("Loading...") : t("Load hashes of older builds")}
-                </Button>
-                {thirdPartyError && !thirdPartyLoading ? (
-                  <p role="alert" title={thirdPartyError} className="text-[12.5px] text-[var(--status-launching-ink)]">
-                    {t(
-                      "Couldn't load the third-party hash list. The list from Roblox above still works, and Manual install takes a hash you already have."
-                    )}
-                  </p>
-                ) : null}
-              </section>
+              <p className="text-[12.5px] text-[var(--ink-muted)]">
+                {t("Roblox no longer publishes the hash of older builds, so they are listed without one. Manual install takes a hash you already have.")}
+              </p>
             ) : null}
           </>
         ) : null}
@@ -621,15 +564,6 @@ export function VersionsDialog({ open, onClose }: { open: boolean; onClose: () =
             </button>
           ))}
         </div>
-      }
-      footer={
-        <p className="text-[11.5px] text-[var(--ink-muted)]">
-          {t("Downloader logic adapted from")}{" "}
-          <a href="https://github.com/latte-soft/rdd" target="_blank" rel="noopener noreferrer" className="set-link">
-            latte-soft/rdd
-          </a>{" "}
-          (MIT).
-        </p>
       }
     >
       {body}

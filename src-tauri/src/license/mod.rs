@@ -148,6 +148,8 @@ pub struct LicenseStatus {
     pub free_mode: bool,
     pub had_key: bool,
     pub preparing: bool,
+    /// O servidor confirmou o fim (chave vencida, 13/12/2026): quem renovou usa o botão "Já renovei".
+    pub ended_confirmed: bool,
 }
 
 fn status_of(file: &store::LicenseFile, machine: &str, now: i64) -> LicenseStatus {
@@ -165,6 +167,7 @@ fn status_of(file: &store::LicenseFile, machine: &str, now: i64) -> LicenseStatu
         free_mode: false,
         had_key: file.ever_had_key(),
         preparing: false,
+        ended_confirmed: false,
     };
     let Some(token) = file.pass.as_deref() else {
         if file.blocked {
@@ -186,6 +189,7 @@ fn status_of(file: &store::LicenseFile, machine: &str, now: i64) -> LicenseStatu
         s.reason = Some("wrong_machine");
         "invalid"
     } else if file.ended || p.lexp.is_some_and(|end| now >= end) {
+        s.ended_confirmed = file.ended;
         "expired"
     } else if file.update_required_for.as_deref() == Some(app_version()) {
         "update_needed"
@@ -341,7 +345,7 @@ pub fn spawn_refresh_loop() {
         loop {
             if let Some(svc) = service() {
                 let st = svc.status(now_unix());
-                if svc.current_pass().is_some() && (st.refresh_due || st.state == "expired" || st.state == "update_needed") {
+                if svc.current_pass().is_some() && (st.refresh_due || (st.state == "expired" && !st.ended_confirmed) || st.state == "update_needed") {
                     let _ = svc.refresh().await;
                 }
             }

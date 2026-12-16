@@ -7155,26 +7155,6 @@ button.sess-live:focus-visible {
   margin: 4px 0 10px;
 }
 
-.ver-executor-note {
-  margin: 6px 0;
-  font-size: 12px;
-  color: var(--ink-control);
-}
-
-.ver-executor-change {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 6px 0;
-  font-size: 12px;
-}
-
-.ver-executor-change p {
-  margin: 0;
-  flex: 1 1 220px;
-}
-
 .nx-autoexec-list {
   display: flex;
   flex-direction: column;
@@ -20576,21 +20556,6 @@ button.sx-count:disabled .sx-count-num {
   font-weight: 600;
   vertical-align: 1px;
 }
-.ra-planned {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0 0 10px;
-  padding: 0;
-  list-style: none;
-}
-.ra-planned-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  opacity: 0.75;
-  cursor: default;
-}
 .set-choice:disabled {
   cursor: not-allowed;
 }
@@ -20636,6 +20601,22 @@ button.sx-count:disabled .sx-count-num {
   font-size: 12px;
   color: var(--ink);
   user-select: all;
+}
+/* Com o link à mostra ele quebra em linhas (o segredo fica no fim e não pode sumir atrás das reticências). */
+.ra-address-open {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* A marca do endereço: muda a cada "Change address", sem mostrar o segredo. */
+.ra-address-tag {
+  padding: 4px 8px;
+  border-radius: var(--round-chip);
+  border: 1px solid var(--hairline);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
 }
 
 .ra-list {

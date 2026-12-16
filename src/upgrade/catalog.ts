@@ -52,11 +52,11 @@ export interface ProFeatureInfo {
 
 export const PRO_FEATURES: readonly ProFeatureInfo[] = [
   { code: "live", title: "MultiAlt Live", description: "A live grid of every account's window, ready to stream." },
-  { code: "python_scripts", title: "Python scripts", description: "Automate the Roblox client with Python, with an editor, inspector and dashboard." },
-  { code: "account_creator", title: "Account creator", description: "Create Roblox accounts with the sign-up form filled in for you." },
+  { code: "python_scripts", title: "Python automations", description: "Automate your accounts and Roblox windows with Python, with an editor, inspector and dashboard." },
+  { code: "account_creator", title: "Sign-up autofill", description: "The app fills in Roblox's sign-up form for you. You solve the CAPTCHA, verify the account and press Create Account." },
   { code: "recordings", title: "AFK recordings", description: "Record clicks and keys once and replay them on every account." },
   { code: "discord_webhook", title: "Discord alerts", description: "Get Discord alerts, a live status message and a daily summary." },
-  { code: "groups", title: "Groups", description: "Find Roblox groups and join them with many accounts at once, one account at a time." },
+  { code: "groups", title: "Groups", description: "Find a Roblox group and join it with the accounts you pick, one account at a time." },
   { code: "background_windows", title: "Background windows", description: "Free memory from the Roblox windows you're not using and mute them: only the window you're playing makes sound." },
   { code: "js_editor", title: "JavaScript workspace", description: "Script folders with an Explorer, global functions every script can use, a dashboard, a terminal with filters, and a code editor with Ctrl+Space and API docs on hover." },
   { code: "batch_actions", title: "Batch actions", description: "Follow a user and change passwords or emails on many accounts at once." },
@@ -73,8 +73,8 @@ export const PRO_FEATURES: readonly ProFeatureInfo[] = [
   { code: "advanced_client_settings", title: "Advanced Roblox settings", description: "Pin settings from Roblox's own settings file, like the chat, the camera mode or the mouse sensitivity, and MultiAlt writes them before each launch." },
   { code: "avatar_wardrobe", title: "Wardrobe", description: "Wear and take off items each account already owns, straight from its inventory, with Undo. Nothing is ever bought." },
   { code: "outfit_codes", title: "Outfit codes", description: "Copy an account's look as a short code, paste a code to see what it would wear before anything changes, and wear it, with Undo." },
-  { code: "execution_overlay", title: "Run overlay", description: "While a recording or a Python script runs, a small panel in a corner of that account's window shows the step running now, what's done and what's next." },
-  { code: "auto_clicker_pro", title: "Auto clicker: positions and rotation", description: "Click several positions in a cycle, and rotate the auto clicker through your accounts, a few clicks on each." },
+  { code: "execution_overlay", title: "Run overlay", description: "While a recording or a Python automation runs, a small panel in a corner of that account's window shows the step running now, what's done and what's next." },
+  { code: "auto_clicker_pro", title: "Auto clicker: positions and rotation", description: "Click several positions in turn, and move the auto clicker from account to account, a few clicks on each." },
   { code: "live_recording", title: "Record live", description: "Play the game with the account's window in front and MultiAlt writes the keys and clicks as a recording. A shortcut you pick begins and ends it." },
   { code: "launch_settle", title: "Wait for the PC to settle", description: "Before each next account, the launch queue waits until the PC's CPU and memory calm down, with a time limit, so big batches don't freeze the PC." },
 ];

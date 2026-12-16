@@ -5,6 +5,7 @@ import { useBackdropClose } from "../../hooks/useBackdropClose";
 import { ProLabel } from "../../upgrade/ProLabel";
 import type { ProFeatureCode } from "../../upgrade/catalog";
 import { Button } from "./Button";
+import { ModalPortal } from "./ModalPortal";
 
 /**
  * Moldura comum de todo diálogo do app: fundo escurecido na camada compartilhada
@@ -12,6 +13,11 @@ import { Button } from "./Button";
  * desenho mora nas classes `dlg-*` do index.css.
  *
  * O Escape não é tratado aqui: cada diálogo fecha pelo próprio `useModalClose`.
+ *
+ * Monta no `<body>` (`ModalPortal`): dentro da página, um ancestral com
+ * `transform`/`filter` vira o contenedor do `position: fixed` e o diálogo abria
+ * cortado (Easy setup, 3.2.0). O painel limita a altura (`--modal-max-h`) e o
+ * corpo (`dlg-body`) rola por dentro.
  */
 export type DialogSize = "sm" | "md" | "lg" | "xl" | "2xl";
 
@@ -152,6 +158,7 @@ export function Dialog({
   const showActions = Boolean(headerActions) || Boolean(onClose);
 
   return (
+    <ModalPortal>
     <div
       {...backdrop}
       className={`modal-layer ${LAYER_CLASS[layer]} bg-black/60 backdrop-blur-sm ${closing ? "animate-fade-out" : "animate-fade-in"}`}
@@ -218,6 +225,7 @@ export function Dialog({
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 }
 

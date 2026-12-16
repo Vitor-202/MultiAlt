@@ -5,19 +5,26 @@
 
 /// Visita cada processo aberto agora (uma foto do Toolhelp): `visit` recebe o
 /// PID e o nome do executável e devolve `true` para seguir ou `false` para
-/// parar. Sem foto (o Windows recusou) = nenhum processo. É o único laço do
-/// app sobre a lista de processos.
-fn for_each_process(mut visit: impl FnMut(u32, &str) -> bool) {
+/// parar. Devolve `false` quando **não houve foto** (o Windows recusou): isso
+/// é "não sei quem está rodando", nunca "ninguém está". É o único laço do app
+/// sobre a lista de processos.
+fn for_each_process(mut visit: impl FnMut(u32, &str) -> bool) -> bool {
     // SAFETY: a foto é um handle nosso, fechado no fim; a entrada é uma struct
     // local com o `dwSize` que a API exige.
     unsafe {
         let listing = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if listing.is_null() || listing == INVALID_HANDLE_VALUE {
-            return;
+            return false;
         }
         let mut entry: PROCESSENTRY32W = std::mem::zeroed();
         entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
         let mut has_entry = Process32FirstW(listing, &mut entry) != 0;
+        if !has_entry {
+            // Uma foto de verdade sempre tem pelo menos um processo (o
+            // próprio app): sem a primeira entrada, a foto não serve.
+            CloseHandle(listing);
+            return false;
+        }
         while has_entry {
             let name_len = entry
                 .szExeFile
@@ -32,22 +39,39 @@ fn for_each_process(mut visit: impl FnMut(u32, &str) -> bool) {
         }
         CloseHandle(listing);
     }
+    true
 }
 
-/// PIDs dos processos cujo executável é um dos `names` (sem diferença de
-/// maiúsculas). Cada processo aparece uma vez, mesmo com nome repetido na lista.
-fn find_pids_for_exes(names: &[&str]) -> Vec<u32> {
+/// Os PIDs de `names` vistos por `walk` (a foto). `None` quando a foto falhou.
+fn pids_from_snapshot(
+    names: &[&str],
+    walk: impl FnOnce(&mut dyn FnMut(u32, &str) -> bool) -> bool,
+) -> Option<Vec<u32>> {
     let mut pids = Vec::new();
-    if names.is_empty() {
-        return pids;
-    }
-    for_each_process(|pid, exe| {
+    let mut visit = |pid: u32, exe: &str| {
         if names.iter().any(|name| exe.eq_ignore_ascii_case(name)) {
             pids.push(pid);
         }
         true
-    });
-    pids
+    };
+    walk(&mut visit).then_some(pids)
+}
+
+/// PIDs dos processos cujo executável é um dos `names` (sem diferença de
+/// maiúsculas). Cada processo aparece uma vez, mesmo com nome repetido na lista.
+/// `None` quando o Windows não deu a foto dos processos.
+fn try_find_pids_for_exes(names: &[&str]) -> Option<Vec<u32>> {
+    if names.is_empty() {
+        return Some(Vec::new());
+    }
+    pids_from_snapshot(names, |visit| for_each_process(visit))
+}
+
+/// Igual a `try_find_pids_for_exes`, com a foto que falhou valendo lista vazia.
+/// Só para quem **não decide nada** a partir de "ninguém está rodando" (quem
+/// decide usa a versão `try_`).
+fn find_pids_for_exes(names: &[&str]) -> Vec<u32> {
+    try_find_pids_for_exes(names).unwrap_or_default()
 }
 
 /// Nome do executável de `pid` (ex.: `Fishtrap.exe`), para mensagens.
@@ -63,9 +87,44 @@ pub fn exe_name_of(pid: u32) -> Option<String> {
     name
 }
 
-/// PIDs dos clientes do Roblox (só o Player: é ele que joga).
+/// PIDs dos clientes do Roblox (só o Player: é ele que joga). A foto que
+/// falha vira lista vazia: **quem decide fechar, reabrir ou dar queda a
+/// partir disto usa `try_get_roblox_pids`**.
 pub fn get_roblox_pids() -> Vec<u32> {
     find_pids_for_exes(&["RobloxPlayerBeta.exe"])
+}
+
+/// A primeira foto boa de até `tries` leituras, com `pause` entre elas. Se
+/// nenhuma servir, lista vazia (o launch nunca é recusado por isto).
+fn first_good_snapshot(
+    tries: u32,
+    pause: std::time::Duration,
+    mut read: impl FnMut() -> Option<Vec<u32>>,
+) -> Vec<u32> {
+    for attempt in 0..tries {
+        if let Some(pids) = read() {
+            return pids;
+        }
+        if attempt + 1 < tries {
+            std::thread::sleep(pause);
+        }
+    }
+    Vec::new()
+}
+
+/// Os clientes abertos **antes** de um launch: o cliente novo é o que aparece
+/// depois e não estava aqui. Uma foto que falha viria vazia e faria um cliente
+/// de outra conta passar por "o novo" (e ser rastreado e fechado como dela),
+/// então lê de novo algumas vezes antes de desistir.
+pub fn get_roblox_pids_before_launch() -> Vec<u32> {
+    first_good_snapshot(5, std::time::Duration::from_millis(150), try_get_roblox_pids)
+}
+
+/// Como `get_roblox_pids`, mas `None` quando a foto dos processos falhou: "não
+/// sei" não é "nenhum cliente aberto". O Auto Rejoin e o monitor de quedas
+/// não decidem nada numa passada assim e tentam de novo na seguinte.
+pub fn try_get_roblox_pids() -> Option<Vec<u32>> {
+    try_find_pids_for_exes(&["RobloxPlayerBeta.exe"])
 }
 
 /// PIDs do Explorer: a área de trabalho é uma janela dele que cobre o monitor
@@ -251,6 +310,46 @@ mod win_process_tests {
         }
         assert!(!was_terminated_by_app(4_294_967_001));
         assert!(TERMINATED_BY_APP.lock().unwrap().len() <= TERMINATED_BY_APP_MEMORY);
+    }
+
+    #[test]
+    fn a_failed_snapshot_is_unknown_and_not_an_empty_list() {
+        // A foto que falhou não visita ninguém e avisa que falhou.
+        assert_eq!(pids_from_snapshot(&["RobloxPlayerBeta.exe"], |_| false), None);
+        // Uma foto boa sem nenhum Roblox é uma lista vazia de verdade.
+        assert_eq!(pids_from_snapshot(&["RobloxPlayerBeta.exe"], |_| true), Some(vec![]));
+        let seen = pids_from_snapshot(&["RobloxPlayerBeta.exe"], |visit| {
+            visit(7, "explorer.exe");
+            visit(9, "ROBLOXPLAYERBETA.EXE");
+            true
+        });
+        assert_eq!(seen, Some(vec![9]));
+    }
+
+    #[test]
+    fn the_real_snapshot_of_this_machine_works() {
+        // A foto de verdade funciona aqui (a lista pode vir vazia, mas não `None`).
+        assert!(pids_from_snapshot(&[], |visit| for_each_process(visit)).is_some());
+        assert!(try_get_roblox_pids().is_some());
+    }
+
+    #[test]
+    fn the_list_before_a_launch_waits_out_a_failed_snapshot() {
+        let mut reads = 0;
+        let pids = first_good_snapshot(5, std::time::Duration::ZERO, || {
+            reads += 1;
+            (reads == 3).then(|| vec![11, 22])
+        });
+        assert_eq!(pids, vec![11, 22]);
+        assert_eq!(reads, 3);
+        // Nunca serve: devolve vazio e não recusa nada.
+        let mut tries = 0;
+        let none = first_good_snapshot(4, std::time::Duration::ZERO, || {
+            tries += 1;
+            None
+        });
+        assert!(none.is_empty());
+        assert_eq!(tries, 4);
     }
 
     #[test]

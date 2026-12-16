@@ -15,12 +15,10 @@ import {
   Rocket,
   Server,
   ShieldCheck,
-  Sparkles,
   Stethoscope,
   Users,
   Zap,
 } from "lucide-react";
-import { ENABLE_ACCOUNT_GENERATOR } from "../../featureFlags";
 
 /**
  * Seções da página Settings (eram as abas do antigo SettingsDialog).
@@ -45,7 +43,7 @@ export type TabId =
   | "backups"
   | "checks"
   // Advanced group
-  | "developer" | "webserver" | "watcher" | "generator"
+  | "developer" | "webserver" | "watcher"
   | "isolation" | "versions" | "optimization";
 
 const ALL_TABS: TabId[] = [
@@ -64,26 +62,23 @@ const ALL_TABS: TabId[] = [
   "developer",
   "webserver",
   "watcher",
-  "generator",
   "isolation",
   "versions",
   "optimization",
 ];
 
 /**
- * Seções montadas pela página, na ordem. As desligadas por build ficam de fora
- * (nem montam escondidas): o gerador pago sem `ENABLE_ACCOUNT_GENERATOR`. O Web
+ * Seções montadas pela página, na ordem. O Web
  * Server aparece nas duas edições desde 03/12/2026: a seção só leva à página,
  * que na padrão explica a função e oferece a versão completa.
  */
-export const TAB_ORDER: TabId[] = ALL_TABS.filter((tab) => tab !== "generator" || ENABLE_ACCOUNT_GENERATOR);
+export const TAB_ORDER: TabId[] = ALL_TABS;
 
 export interface TabDef {
   id: TabId;
   /** Chave de tradução (inglês). */
   label: string;
   icon: ReactNode;
-  hidden?: boolean;
   /**
    * As seções técnicas ficam num grupo "Advanced" abaixo das do dia a dia,
    * separadas na barra — a lista tem 13 itens e sem grupo nada se destacava.
@@ -141,16 +136,6 @@ export const SETTINGS_TABS: TabDef[] = [
     // padrão também (03/12/2026): leva à página que explica a versão completa.
   },
   { id: "watcher", label: "Watcher", icon: <Eye {...ICON} />, advanced: true },
-  { id: "generator",
-    // `Account Generator` é o nome da função paga em toda a interface (menu
-    // Add, AddAccountDialog, GeneratorDialog). "Generator" sozinho não dizia
-    // qual das duas formas de criar conta era esta.
-    label: "Account Generator",
-    icon: <Sparkles {...ICON} />,
-    advanced: true,
-    // Escondida com o gerador pago desligado — ver `ENABLE_ACCOUNT_GENERATOR`.
-    hidden: !ENABLE_ACCOUNT_GENERATOR,
-  },
   { id: "isolation", label: "Isolation", icon: <ShieldCheck {...ICON} />, advanced: true },
   { id: "versions", label: "Versions", icon: <Package {...ICON} />, advanced: true },
   { id: "optimization", label: "Optimization", icon: <Gauge {...ICON} />, advanced: true },

@@ -158,4 +158,39 @@ describe("DiagnosticsDialog — the task list while it runs", () => {
     expect(screen.queryByRole("list", { name: "Check results" })).toBeNull();
     expect(screen.getByRole("button", { name: /Check again/ })).toBeEnabled();
   });
+  /**
+   * Relato de 04/12/2026: o criador ficava em about:blank e a checagem só dizia
+   * que a página do Roblox não carregava. Agora ela diz por quê e oferece o
+   * Reparar (os mesmos passos da recuperação do criador).
+   */
+  it("says why the Roblox page did not load and offers Repair", async () => {
+    setInvokeMap({
+      run_browser_diagnostics: [{ id: "browserRoblox", status: "problem", reason: "rateLimited" }],
+      repair_login_browser: [{ id: "browserRoblox", status: "ok", reason: "reachable" }],
+    });
+    render(<DiagnosticsDialog kind="browser" open onClose={() => {}} />);
+    expect(await screen.findByText("Roblox is limiting this network")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Repair/ }));
+    expect(await screen.findByText("The Roblox login page loads in the browser")).toBeInTheDocument();
+    expect(invokeMock.mock.calls.map((call) => call[0])).toEqual(["run_browser_diagnostics", "repair_login_browser"]);
+    expect(screen.queryByRole("button", { name: /Repair/ })).toBeNull();
+  });
+
+  it("explains a refused repair in the screen's language", async () => {
+    setInvokeHandler((cmd) => {
+      if (cmd === "run_browser_diagnostics") return [{ id: "browserRoblox", status: "problem", reason: "timeout" }];
+      throw "repairRefusedSignup";
+    });
+    render(<DiagnosticsDialog kind="browser" open onClose={() => {}} />);
+    expect(await screen.findByText("The Roblox login page never answered")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Repair/ }));
+    expect(await screen.findByText(/An account creation is running/)).toBeInTheDocument();
+  });
+
+  it("never offers Repair in the launch check", async () => {
+    setInvokeMap({ run_launch_diagnostics: RESULTS });
+    render(<DiagnosticsDialog open onClose={() => {}} />);
+    await screen.findByRole("list", { name: "Check results" });
+    expect(screen.queryByRole("button", { name: /Repair/ })).toBeNull();
+  });
 });

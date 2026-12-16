@@ -154,7 +154,7 @@ pub(super) fn refusal_line(name: &str, reason: RefusalReason) -> String {
             format!("{name} tried to connect but is not on the Nexus list. Add it in Setup (Choose the accounts).")
         }
         RefusalReason::WrongPassword => format!(
-            "Refused {name}: wrong or missing Nexus password. Save Nexus.lua again and put the new file in your executor."
+            "Refused {name}: wrong or missing Nexus password. Save Nexus.lua again and put the new file in your tool."
         ),
         RefusalReason::NoIdentity => format!(
             "Refused {name}: the script did not send the account name and user id. Save Nexus.lua again from MultiAlt."

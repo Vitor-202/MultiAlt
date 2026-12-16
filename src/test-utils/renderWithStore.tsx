@@ -17,7 +17,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { render, type RenderOptions, type RenderResult } from "@testing-library/react";
 import { vi } from "vitest";
-import type { BottingStatus, GeneratorStatus, StoreValue } from "../store";
+import type { BottingStatus, StoreValue } from "../store";
 import type { Account, AccountStanding, ModerationStatus, ParsedGroup, PlatformCapabilities, TermsState } from "../types";
 import { parseGroupName } from "../types";
 
@@ -77,27 +77,6 @@ const idleBotting = (): BottingStatus => ({
 
 export function makeBottingStatus(overrides: Partial<BottingStatus> = {}): BottingStatus {
   return { ...idleBotting(), ...overrides };
-}
-
-export function makeGeneratorStatus(overrides: Partial<GeneratorStatus> = {}): GeneratorStatus {
-  return {
-    active: false,
-    startedAtMs: null,
-    provider: "",
-    endpoint: "",
-    accountType: "",
-    extraDelaySeconds: 0,
-    targetGroup: "Default",
-    maxAccounts: 0,
-    phase: "idle",
-    nextAttemptAtMs: null,
-    totalGenerated: 0,
-    lastUsername: null,
-    lastUserId: null,
-    lastError: null,
-    lastGeneratedAtMs: null,
-    ...overrides,
-  };
 }
 
 export function makePlatformCapabilities(
@@ -310,9 +289,6 @@ export function createStoreValue(overrides: Partial<StoreValue> = {}): StoreValu
     markAwaySeen: vi.fn(),
     clearAwayEvents: vi.fn(),
     dismissAfkEmergencyStop: vi.fn(),
-    startGenerator: vi.fn(async () => makeGeneratorStatus()),
-    stopGenerator: vi.fn(async () => {}),
-    refreshGeneratorStatus: vi.fn(async () => {}),
     refreshCookie: vi.fn(async () => true),
     moveToGroup: vi.fn(async () => {}),
     sortGroupAlphabetically: vi.fn(),
@@ -390,10 +366,8 @@ export function createStoreValue(overrides: Partial<StoreValue> = {}): StoreValu
     openBottingDialog: vi.fn(),
     bottingStatus: null,
     generatorDialogOpen: false,
-    generatorDialogTab: "provider" as const,
     openGeneratorDialog: vi.fn(),
     setGeneratorDialogOpen: vi.fn(),
-    generatorStatus: null,
     unsavedAccounts: [],
     dismissUnsavedAccounts: vi.fn(),
     versionsDialogOpen: false,

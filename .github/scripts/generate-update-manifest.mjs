@@ -3,7 +3,7 @@
 // beta-nexus-ws) num commit só, num push só. O app consulta
 // raw.githubusercontent.com/<repo>/update-manifests/<canal>/latest.json.
 //
-// Roda no fim do release-v4.yml, DEPOIS de a release ser publicada e de os
+// Roda no fim da release, DEPOIS de a release ser publicada e de os
 // anexos responderem: um manifesto que aponta para um rascunho daria 404 em
 // todo app instalado. Por isso as URLs são sempre as finais
 // (`releases/download/<tag>/<arquivo>`), nunca as `untagged-...` do rascunho.

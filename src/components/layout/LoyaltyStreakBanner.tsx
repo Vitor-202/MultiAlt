@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CalendarClock, X } from "lucide-react";
 import { useTr } from "../../i18n/text";
-import { localDayKey, refreshLicense } from "../../upgrade/license";
+import { localDayKey } from "../../upgrade/license";
 import { currentLicenseStatus, reloadLicenseStatus, useLicenseWatch } from "../../upgrade/licenseWatch";
+import { openRenewalPage } from "../../upgrade/renewalCheck";
 import { loyaltyGrace, loyaltyGraceText } from "../../upgrade/loyaltyStreak";
 
 /** Dia (local) em que a faixa foi dispensada: some até o dia seguinte. */
@@ -35,7 +35,6 @@ export function LoyaltyStreakBanner() {
   const status = useLicenseWatch();
   const [now, setNow] = useState(() => Date.now());
   const [dismissed, setDismissed] = useState(() => dismissedToday(Date.now()));
-  const storeOpened = useRef(false);
 
   useEffect(() => {
     if (!currentLicenseStatus()) void reloadLicenseStatus();
@@ -45,18 +44,6 @@ export function LoyaltyStreakBanner() {
       setDismissed(dismissedToday(at));
     }, TICK_MS);
     return () => window.clearInterval(id);
-  }, []);
-
-  useEffect(() => {
-    const onFocus = () => {
-      if (!storeOpened.current) return;
-      storeOpened.current = false;
-      void refreshLicense()
-        .catch(() => undefined)
-        .then(() => reloadLicenseStatus());
-    };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
   }, []);
 
   const grace = loyaltyGrace(status, Math.floor(now / 1000));
@@ -79,8 +66,7 @@ export function LoyaltyStreakBanner() {
         type="button"
         className="app-banner-action"
         onClick={() => {
-          storeOpened.current = true;
-          void invoke("license_open_store").catch(() => undefined);
+          void openRenewalPage("license_open_store").catch(() => undefined);
         }}
       >
         {t("Renew")}

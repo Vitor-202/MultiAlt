@@ -51,7 +51,7 @@ describe("ServerListDialog — cabe na janela", () => {
    * que os alcançasse (`body` é `overflow: hidden`). Medido no harness.
    *
    * O jsdom não calcula layout: isto trava o teto que o conserto depende, o
-   * mesmo dos outros diálogos grandes (Auto Rejoin, AFK, Generator). A prova de
+   * mesmo dos outros diálogos grandes (Auto Rejoin, AFK, New Accounts). A prova de
    * que cabe está nas medidas do relatório da Frente C. Desde o redesign o
    * quadro é a moldura `Dialog`: a altura fixa nunca passa da janela menos a
    * margem e a faixa da pílula de janela, e na largura ele ocupa no máximo o

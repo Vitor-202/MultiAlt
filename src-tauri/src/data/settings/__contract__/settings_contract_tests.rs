@@ -213,6 +213,20 @@ fn upgraded_values_read_back_as_the_user_left_them() {
 }
 
 #[test]
+fn a_saved_key_of_the_removed_paid_generator_is_wiped_from_the_file() {
+    let dir = TempDir::new("old-generator-key");
+    let path = dir.join("RAMSettings.ini");
+    fs::write(&path, "[BloxGen]\nApiKey=sk-secret-123\nEndpoint=https://example.invalid\n\n[General]\nMaxRecentGames=20\n").unwrap();
+    let s = SettingsStore::new(path.clone());
+    assert!(s.get("BloxGen", "ApiKey").unwrap().is_none());
+    let on_disk = fs::read_to_string(&path).unwrap();
+    assert!(!on_disk.contains("sk-secret-123"), "the key must not stay in the file");
+    assert!(!on_disk.contains("[BloxGen]"));
+    // The rest of the file is untouched.
+    assert_eq!(s.get("General", "MaxRecentGames").unwrap().as_deref(), Some("20"));
+}
+
+#[test]
 fn migrations_run_once_and_then_respect_the_user() {
     let dir = TempDir::new("migrations");
     let path = dir.join("RAMSettings.ini");

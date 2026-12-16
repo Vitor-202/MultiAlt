@@ -31,7 +31,7 @@ import { SessionCache } from "../../utils/sessionCache";
  * Regras de produto que não podem se perder:
  *
  * - O launch passa SEMPRE por `launchAll` (`launch_multiple`), nunca por um
- *   laço de `launch_roblox`: o piso anti-captcha de 8 s entre contas é do
+ *   laço de `launch_roblox`: o piso de espaçamento de 8 s entre contas é do
  *   backend.
  * - A **ordem é pedida à API**, não refeita aqui: a resposta traz no máximo 100
  *   servidores e um jogo grande tem milhares, então reordenar a página local

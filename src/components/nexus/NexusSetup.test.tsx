@@ -130,7 +130,7 @@ describe("NexusSetup", () => {
 /** Ideia 77 (02/12/2026): o Nexus.lua vai direto para a pasta autoexec do executor, com um clique. */
 describe("NexusSetup — Nexus.lua in the executor's autoexec folder", () => {
   async function openScriptStep() {
-    const toggle = await screen.findByRole("button", { name: /Put Nexus.lua in your executor/ });
+    const toggle = await screen.findByRole("button", { name: /Put Nexus.lua in your automation tool/ });
     if (toggle.getAttribute("aria-expanded") !== "true") await userEvent.click(toggle);
   }
 
@@ -144,7 +144,7 @@ describe("NexusSetup — Nexus.lua in the executor's autoexec folder", () => {
     });
     const { toast } = renderSetup({ onScriptSaved });
     await openScriptStep();
-    await userEvent.click(screen.getByRole("button", { name: "Find my executor's autoexec folder" }));
+    await userEvent.click(screen.getByRole("button", { name: "Find my tool's autoexec folder" }));
     expect(await screen.findByText("C:/Users/x/AppData/Local/Exec/autoexec")).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Put Nexus.lua here" })[0]);
     await waitFor(() =>
@@ -164,9 +164,9 @@ describe("NexusSetup — Nexus.lua in the executor's autoexec folder", () => {
     });
     const { toast } = renderSetup();
     await openScriptStep();
-    await userEvent.click(screen.getByRole("button", { name: "Find my executor's autoexec folder" }));
+    await userEvent.click(screen.getByRole("button", { name: "Find my tool's autoexec folder" }));
     expect(await screen.findByText(/No autoexec folder found/)).toBeInTheDocument();
-    await userEvent.type(screen.getByRole("textbox", { name: "Executor folder" }), "D:/Exec");
+    await userEvent.type(screen.getByRole("textbox", { name: "Tool folder" }), "D:/Exec");
     await userEvent.click(screen.getByRole("button", { name: "Put Nexus.lua here" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining("no autoexec folder here")));
   });
@@ -184,13 +184,11 @@ describe("NexusSetup — live diagnosis", () => {
   const diagnosis = {
     running: true,
     port: 5242,
-    executor_version: "LIVE:version-2c6fd5e09aaf4cfa",
     accounts: [
-      { username: "alpha", connected: true, executor: "Volt", client_open: true, wrong_version: false, refusal: null },
-      { username: "bravo", connected: false, executor: null, client_open: false, wrong_version: false, refusal: null },
-      { username: "charlie", connected: false, executor: null, client_open: true, wrong_version: true, refusal: null },
-      { username: "delta", connected: false, executor: null, client_open: true, wrong_version: false, refusal: null },
-      { username: "echo", connected: false, executor: null, client_open: true, wrong_version: false, refusal: "wrong_password" as const },
+      { username: "alpha", connected: true, executor: "Volt", client_open: true, refusal: null },
+      { username: "bravo", connected: false, executor: null, client_open: false, refusal: null },
+      { username: "delta", connected: false, executor: null, client_open: true, refusal: null },
+      { username: "echo", connected: false, executor: null, client_open: true, refusal: "wrong_password" as const },
     ],
     strangers: [{ name: "Foxtrot", reason: "not_listed", attempts: 3 }],
   };
@@ -207,7 +205,6 @@ describe("NexusSetup — live diagnosis", () => {
     const box = screen.getByTestId("nexus-diagnosis");
     expect(box).toHaveTextContent("Connected via Volt");
     expect(box).toHaveTextContent("Roblox is not open for this account.");
-    expect(box).toHaveTextContent("not the version your executor needs");
     expect(box).toHaveTextContent("Nexus.lua has not connected");
     expect(box).toHaveTextContent("password in its Nexus.lua is not the current one");
     expect(box).toHaveTextContent("Foxtrot tried to connect but is not on the list.");
@@ -269,7 +266,7 @@ describe("NexusSetup — connection password for a fresh setup", () => {
 /** Portão de bb5a7d33 (B1): dá para parar de manter o arquivo, e o que sumiu só é avisado. */
 describe("NexusSetup — keeping Nexus.lua in the autoexec folder", () => {
   async function openScriptStep() {
-    const toggle = await screen.findByRole("button", { name: /Put Nexus.lua in your executor/ });
+    const toggle = await screen.findByRole("button", { name: /Put Nexus.lua in your automation tool/ });
     if (toggle.getAttribute("aria-expanded") !== "true") await userEvent.click(toggle);
   }
 
@@ -303,8 +300,7 @@ describe("NexusSetup — diagnosis with hidden usernames", () => {
     const diagnosis = {
       running: true,
       port: 5242,
-      executor_version: null,
-      accounts: [{ username: "alphaplayer", connected: true, executor: "Volt", client_open: true, wrong_version: false, refusal: null }],
+      accounts: [{ username: "alphaplayer", connected: true, executor: "Volt", client_open: true, refusal: null }],
       strangers: [{ name: "FoxtrotUser", reason: "not_listed", attempts: 1 }],
     };
     renderSetup({ running: true, diagnosis, accounts: [{ username: "alphaplayer", status: "Online" }] });

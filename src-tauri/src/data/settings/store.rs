@@ -69,6 +69,10 @@ fn run_one_time_migrations(ini: &mut IniFile, existed: bool) {
     // "pending" (o front grava o idioma detectado e vira "done"); quem já tinha
     // o arquivo nunca é tocado.
     put_if_missing(general, "LanguageAutoDetect", if existed { "done" } else { "pending" });
+    // O gerador pago saiu do app: a chave de API que alguém digitou nele não é
+    // mais lida por nada, então some do arquivo na primeira abertura (a seção
+    // inteira, e nada do valor vai para log).
+    ini.remove_section("BloxGen");
     // O navegador de login passou a abrir sem perfil guardado: desliga uma vez.
     let login = ini.section("Login");
     if put_if_missing(login, "PrivateBrowserDefaultV1", "true") {

@@ -10,7 +10,7 @@ import { useStore } from "../../store";
 import { Toggle } from "../ui/Toggle";
 import { useTr } from "../../i18n/text";
 import { Button } from "../ui/Button";
-import { SettingRow, SettingsLink, SettingsPane } from "./settingsLayout";
+import { SettingRow, SettingsPane } from "./settingsLayout";
 import { VersionUpdateCheck } from "./versions/VersionUpdateCheck";
 import { ExecutorVersion, VersionFolder, versionIdOf, versionName } from "./versions/ExecutorVersion";
 import { SettingsGroup } from "./SettingsGroup";
@@ -154,7 +154,6 @@ export function VersionsTab({ s }: { s: UseSettingsReturn }) {
       ))}
       <ExecutorVersion
         installed={installed}
-        settings={s}
         onChanged={async () => {
           await reload();
           await s.load();
@@ -183,16 +182,8 @@ export function VersionsTab({ s }: { s: UseSettingsReturn }) {
         onChange={(value) => s.setBool("Versions", "AllowOutdated", value)}
       />
 
-      </SettingsGroup>
-      <SettingsGroup id="versions-credits" title={t("Credits")}>
       <p className="set-heading-hint">
-        {t("Downloader logic adapted from")}{" "}
-        <SettingsLink href="https://github.com/latte-soft/rdd">latte-soft/rdd</SettingsLink> (MIT, Latte Softworks).
-      </p>
-      <p className="set-heading-hint">
-        {t(
-          "Version numbers and dates come from Roblox. Hashes of older builds and the executor list come from a third-party list, contacted only when you ask for them."
-        )}
+        {t("Version numbers and dates from Roblox.")}
       </p>
       </SettingsGroup>
     </SettingsPane>

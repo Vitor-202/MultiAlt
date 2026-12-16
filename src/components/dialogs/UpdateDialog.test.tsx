@@ -7,6 +7,11 @@ vi.mock("../../store", async () => (await import("../../test-utils/renderWithSto
 vi.mock("@tauri-apps/api/core", async () => (await import("../../test-utils/tauriMocks")).tauriCoreMock());
 vi.mock("@tauri-apps/api/event", async () => (await import("../../test-utils/tauriMocks")).tauriEventMock());
 
+// Estes testes são da janela da build GRÁTIS: as notas se completam com a release
+// pública do GitHub. Na build PRO o corpo do manifesto é o texto final
+// (UpdateDialog.proNotes.test.tsx). O Vitest compila como PRO por padrão.
+vi.mock("../../upgrade/compiledEdition", () => ({ PRO_COMPILED: false }));
+
 import { UpdateDialog, notesForUpdateDialog } from "./UpdateDialog";
 import i18n, { DEFAULT_LANGUAGE } from "../../i18n/index";
 import { setStore } from "../../test-utils/renderWithStore";

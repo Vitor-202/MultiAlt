@@ -545,7 +545,7 @@ function FollowTab({
    * para lá com `launchAll`.
    *
    * Isto já foi um laço próprio de `launch_roblox` com `sleep(3000)` entre
-   * contas — o que furava o piso anti-captcha de 8 s que `launch_multiple`
+   * contas — o que furava o piso de espaçamento de 8 s que `launch_multiple`
    * aplica no backend. Nada aqui pode voltar a lançar conta por conta.
    */
   async function handleFollow() {
@@ -732,7 +732,7 @@ function FollowTab({
                   <div className="cg-note-body">
                     <div>{t("{{name}} is not in a game you can join yet.", { name: waitOffer.name })}</div>
                     {!joinByFollowing && (
-                      <div className="cg-note-sub">{t("With “Join by following” off, their server must also be visible.")}</div>
+                      <div className="cg-note-sub">{t("With “Join through the player's profile” off, their server must also be visible.")}</div>
                     )}
                   </div>
                   <Button

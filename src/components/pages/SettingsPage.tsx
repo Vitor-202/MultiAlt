@@ -24,8 +24,6 @@ interface SettingsPageProps {
   onRequestEncryptionSetup?: () => void;
 }
 
-const VISIBLE_TABS = SETTINGS_TABS.filter((tab) => !tab.hidden);
-
 /** Quanto o "Undo" do reset fica oferecido (o mesmo da remoção de contas). */
 const UNDO_RESET_TOAST_MS = 10_000;
 
@@ -177,7 +175,7 @@ export function SettingsPage({
   // Outra tela pediu uma seção (`store.openSettingsSection`): o Auto Rejoin
   // desligado leva a Keep in game, o CAPTCHA do login a Accounts.
   useEffect(() => {
-    if (sectionRequest && VISIBLE_TABS.some((tab) => tab.id === sectionRequest.section)) {
+    if (sectionRequest && SETTINGS_TABS.some((tab) => tab.id === sectionRequest.section)) {
       setActiveTab(sectionRequest.section);
     }
   }, [sectionRequest]);
@@ -225,7 +223,7 @@ export function SettingsPage({
     if (!active || !searching || !scrollRef.current) return [];
     return collectSettingsEntries(
       scrollRef.current,
-      (id) => t(VISIBLE_TABS.find((tab) => tab.id === id)?.label ?? id),
+      (id) => t(SETTINGS_TABS.find((tab) => tab.id === id)?.label ?? id),
       toEnglish
     );
     // `t` muda junto com o idioma; as seções já estão montadas.
@@ -274,7 +272,7 @@ export function SettingsPage({
 
   if (!active) return null;
 
-  const current = VISIBLE_TABS.find((tab) => tab.id === activeTab) ?? VISIBLE_TABS[0];
+  const current = SETTINGS_TABS.find((tab) => tab.id === activeTab) ?? SETTINGS_TABS[0];
 
   return (
     <PageShell
@@ -349,13 +347,13 @@ export function SettingsPage({
           settings`) — o nome continua no `aria-label` e na dica. */}
       <nav aria-label={t("Settings sections")} data-tour="settings-sections" className="set-nav">
         <ul className="set-nav-list">
-          {VISIBLE_TABS.map((tab, index) => {
+          {SETTINGS_TABS.map((tab, index) => {
             const selected = tab.id === current.id;
             const label = t(tab.label);
             // Primeira seção técnica: abre o grupo "Advanced", separado do dia a dia.
-            const opensAdvanced = tab.advanced === true && VISIBLE_TABS[index - 1]?.advanced !== true;
+            const opensAdvanced = tab.advanced === true && SETTINGS_TABS[index - 1]?.advanced !== true;
             // Primeira seção de cada grupo do dia a dia (Play, You, App): o título dele.
-            const opensGroup = tab.group !== undefined && VISIBLE_TABS[index - 1]?.group !== tab.group;
+            const opensGroup = tab.group !== undefined && SETTINGS_TABS[index - 1]?.group !== tab.group;
             return (
               <li key={tab.id}>
                 {opensGroup && tab.group && <div className="set-nav-heading">{t(NAV_GROUP_LABEL[tab.group])}</div>}

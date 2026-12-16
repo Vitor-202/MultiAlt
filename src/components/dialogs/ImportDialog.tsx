@@ -3,13 +3,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { FileUp } from "lucide-react";
 import { usePrompt } from "../../hooks/usePrompt";
 import { useTr } from "../../i18n/text";
-import { reloginPacing, useStore } from "../../store";
+import { useStore } from "../../store";
 import { maskAccountName } from "../../utils/accountName";
 import { importLines, parseImportLine, type ParsedImportLine } from "../../utils/cookies";
 import { isEvanovarFileName, parseEvanovarFile } from "../../utils/evanovarImport";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { Toggle } from "../ui/Toggle";
 import { PasswordCsvImport } from "./PasswordCsvImport";
 import { useModalClose as useImportModalClose } from "../../hooks/useModalClose";
 
@@ -90,13 +89,6 @@ export function ImportDialog({ open, onClose, defaultTab = "cookie" }: ImportDia
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  /**
-   * `Login.ImportLowerLockRisk` (dono, 06/12/2026), desligada por padr�o. Ligada,
-   * o navegador s� preenche e a pessoa aperta Entrar, com uma pausa entre as
-   * contas (a mesma do "Sign in again" em lote).
-   */
-  const [lowerLockRisk, setLowerLockRisk] = useState(false);
-  const [waiting, setWaiting] = useState(false);
 
   const fileInput = useRef<HTMLInputElement | null>(null);
   // Cada abertura/troca de aba abre uma "geração": uma importação que ficou
@@ -118,28 +110,6 @@ export function ImportDialog({ open, onClose, defaultTab = "cookie" }: ImportDia
     if (open) clearAll(defaultTab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, defaultTab]);
-
-  useEffect(() => {
-    if (!open) return;
-    let alive = true;
-    invoke<Record<string, Record<string, string>>>("get_all_settings")
-      .then((all) => {
-        if (alive) setLowerLockRisk(all?.Login?.ImportLowerLockRisk === "true");
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [open]);
-
-  async function changeLowerLockRisk(value: boolean) {
-    setLowerLockRisk(value);
-    try {
-      await invoke("update_setting", { section: "Login", key: "ImportLowerLockRisk", value: value ? "true" : "false" });
-    } catch (e) {
-      store.addToast(String(e));
-    }
-  }
 
   const shown = (name: string) => maskAccountName(name, store.hideUsernames, store.hiddenNameLetters);
 
@@ -257,33 +227,18 @@ export function ImportDialog({ open, onClose, defaultTab = "cookie" }: ImportDia
     const known = knownIds();
     setBusy(true);
     setResults([]);
-    // Valor desta rodada: mexer no interruptor no meio n�o muda quem j� come�ou.
-    const manual = lowerLockRisk;
-    let browsers = 0;
     for (let i = 0; i < lines.length; i++) {
       run.progress(i + 1, lines.length);
       const rawLine = lines[i];
       const parsed = parseImportLine(rawLine);
-      if (parsed.kind === "userpass" && manual && browsers > 0) {
-        setWaiting(true);
-        const until = Date.now() + reloginPacing.gapMs;
-        while (Date.now() < until && run.alive()) {
-          await new Promise((r) => setTimeout(r, Math.min(250, Math.max(0, until - Date.now()))));
-        }
-        if (run.alive()) setWaiting(false);
-        if (!run.alive()) return;
-      }
       if (parsed.kind === "cookie") {
         // A linha já traz a sessão: nada de navegador.
         await importCookie(requestFrom(parsed, i + 1), known, run);
       } else if (parsed.kind === "userpass") {
         try {
-          browsers += 1;
-          // Desligada: a chamada � a de sempre. Ligada: a pessoa aperta Entrar.
           const info = await invoke<{ user_id: number; name: string }>("import_userpass", {
             username: parsed.username,
             password: parsed.password,
-            ...(manual ? { pressSignIn: false } : {}),
           });
           run.push({ text: t("Added {{name}}", { name: shown(info.name) }), ok: true });
         } catch (e) {
@@ -474,9 +429,7 @@ export function ImportDialog({ open, onClose, defaultTab = "cookie" }: ImportDia
 
   const footerStart = progress ? (
     <span role="status" className="text-[12px] theme-muted">
-      {waiting
-        ? t("Waiting a moment before the next sign-in.")
-        : t("Importing {{current}}/{{total}}...", { current: progress.current, total: progress.total })}
+      {t("Importing {{current}}/{{total}}...", { current: progress.current, total: progress.total })}
     </span>
   ) : undefined;
 
@@ -536,15 +489,6 @@ export function ImportDialog({ open, onClose, defaultTab = "cookie" }: ImportDia
               "A line that already carries the cookie (username:password:cookie) is imported straight away, with no browser."
             )}
           </p>
-          <Toggle
-            checked={lowerLockRisk}
-            disabled={busy}
-            onChange={(on) => void changeLowerLockRisk(on)}
-            label={t("Create in a way that lowers the chance of a lock?")}
-            description={t(
-              "Slower: the browser only fills in each username and password and you press Sign in yourself, with a pause between accounts."
-            )}
-          />
         </div>
       )}
 

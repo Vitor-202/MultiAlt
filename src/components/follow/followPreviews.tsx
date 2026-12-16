@@ -203,7 +203,7 @@ function followHint(t: ReturnType<typeof useTr>, presence: PresenceSummary, join
     return t("Not in a game right now. Follow will offer to wait for them.");
   }
   if (joinByFollowing) return null;
-  if (presence.kind === "hidden") return t("With “Join by following” off, their server must also be visible.");
+  if (presence.kind === "hidden") return t("With “Join through the player's profile” off, their server must also be visible.");
   if (!presence.serverVisible) return t("Their server is hidden: you'll be asked before joining a public server of that game.");
   return null;
 }

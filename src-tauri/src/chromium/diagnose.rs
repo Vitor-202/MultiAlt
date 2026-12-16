@@ -19,7 +19,8 @@ use tauri::{AppHandle, State};
 
 use super::cdp::{spawn_chrome, CdpClient};
 use super::download::{cached_binary, find_system_chromium, has_damaged_download, resolve_manual_path};
-use super::manager::ChromiumManager;
+use super::manager::{ChromiumManager, LOGIN_KEY};
+use super::page_load::{load_page, release_profile, PageLoadFailure, PAGE_LOAD_DEADLINE};
 use crate::data::settings::SettingsStore;
 use crate::{CheckStatus, DiagnosticCheck, FolderProbe};
 
@@ -81,14 +82,21 @@ fn start_check(outcome: StartOutcome) -> DiagnosticCheck {
 }
 
 /// A página de login do Roblox carregou dentro do navegador? `None` = o teste
-/// não chegou lá (o navegador não abriu): a linha não aparece.
-fn roblox_check(loaded: Option<bool>) -> Option<DiagnosticCheck> {
-    loaded.map(|ok| {
-        if ok {
-            DiagnosticCheck::new("browserRoblox", CheckStatus::Ok, "reachable")
-        } else {
-            DiagnosticCheck::new("browserRoblox", CheckStatus::Problem, "unreachable")
+/// não chegou lá (o navegador não abriu): a linha não aparece. A falha diz o
+/// motivo (antes era só "não carregou", relato de 04/12/2026): o Roblox
+/// limitando esta rede (429), outro código HTTP (`count` = o código), a página
+/// que nunca respondeu (ficou em `about:blank`) ou erro de rede.
+fn roblox_check(loaded: Option<Result<(), PageLoadFailure>>) -> Option<DiagnosticCheck> {
+    loaded.map(|outcome| match outcome {
+        Ok(()) => DiagnosticCheck::new("browserRoblox", CheckStatus::Ok, "reachable"),
+        Err(failure) if failure.is_rate_limited() => {
+            DiagnosticCheck::new("browserRoblox", CheckStatus::Problem, "rateLimited")
         }
+        Err(PageLoadFailure::Http(code)) => {
+            DiagnosticCheck::new("browserRoblox", CheckStatus::Problem, "httpError").with_count(u32::from(code))
+        }
+        Err(PageLoadFailure::Timeout) => DiagnosticCheck::new("browserRoblox", CheckStatus::Problem, "timeout"),
+        Err(_) => DiagnosticCheck::new("browserRoblox", CheckStatus::Problem, "unreachable"),
     })
 }
 
@@ -116,15 +124,18 @@ fn binary_state(app: &AppHandle, manual: &str) -> (BinaryState, Option<PathBuf>)
     (state, system)
 }
 
-/// Prazo para a página de login do Roblox responder dentro do teste.
-const ROBLOX_PAGE_TIMEOUT: Duration = Duration::from_secs(20);
-
 /// Abre o navegador num perfil só do teste, espera ele responder e pede a
 /// página de login do Roblox. Fecha e apaga o perfil no fim, dê certo ou não.
-async fn try_open(binary: &std::path::Path, profile: &std::path::Path) -> (StartOutcome, Option<bool>) {
-    let _ = std::fs::remove_dir_all(profile);
+/// Com `stealth` (`Login.StealthMode`), abre como o login e o criador abrem.
+async fn try_open(
+    binary: &std::path::Path,
+    profile: &std::path::Path,
+    stealth: bool,
+) -> (StartOutcome, Option<Result<(), PageLoadFailure>>) {
+    // Um teste anterior fechado à força pode ter deixado processo e travas.
+    release_profile(profile, true).await;
     let started = Instant::now();
-    let outcome = match spawn_chrome(binary, profile, "about:blank", true, false).await {
+    let outcome = match spawn_chrome(binary, profile, "about:blank", true, stealth).await {
         Err(_) => (StartOutcome::SpawnFailed, None),
         Ok((mut child, None)) => {
             let _ = child.kill();
@@ -134,10 +145,10 @@ async fn try_open(binary: &std::path::Path, profile: &std::path::Path) -> (Start
             let secs = started.elapsed().as_secs().min(u32::MAX as u64) as u32;
             let loaded = match CdpClient::connect(port).await {
                 Ok(mut cdp) => {
-                    let loaded = tokio::time::timeout(ROBLOX_PAGE_TIMEOUT, cdp.navigate(super::commands::ROBLOX_LOGIN_URL))
-                        .await
-                        .map(|r| r.is_ok())
-                        .unwrap_or(false);
+                    if stealth {
+                        let _ = cdp.inject_stealth().await;
+                    }
+                    let loaded = load_page(&mut cdp, super::commands::ROBLOX_LOGIN_URL, PAGE_LOAD_DEADLINE).await;
                     let _ = cdp.close_browser().await;
                     Some(loaded)
                 }
@@ -158,9 +169,9 @@ async fn try_open(binary: &std::path::Path, profile: &std::path::Path) -> (Start
             }
         }
     };
-    // The browser lets go of its profile files a moment after it exits.
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let _ = std::fs::remove_dir_all(profile);
+    // The browser lets go of its profile files a moment after it exits; what
+    // still holds the test profile is closed (only that profile).
+    release_profile(profile, true).await;
     outcome
 }
 
@@ -188,12 +199,13 @@ pub async fn run_browser_diagnostics(
     };
     checks.push(crate::folder_check("browserFolder", probe));
 
-    if let Some(check) = login_window_check(chromium.is_alive(super::manager::LOGIN_KEY)) {
+    if let Some(check) = login_window_check(chromium.is_alive(LOGIN_KEY)) {
         checks.push(check);
     }
 
+    let stealth = settings.get_bool("Login", "StealthMode");
     let (outcome, loaded) = match binary {
-        Some(binary) => try_open(&binary, &profiles_root.join("_diagnostic")).await,
+        Some(binary) => try_open(&binary, &profiles_root.join("_diagnostic"), stealth).await,
         None => (StartOutcome::Skipped, None),
     };
     checks.push(start_check(outcome));
@@ -201,6 +213,63 @@ pub async fn run_browser_diagnostics(
         checks.push(check);
     }
     Ok(checks)
+}
+
+/// O Reparar recusa: uma criação de contas rodando ou uma janela de login
+/// aberta usam o perfil que ele limparia. A tela traduz o código.
+const REPAIR_REFUSED_SIGNUP: &str = "repairRefusedSignup";
+const REPAIR_REFUSED_LOGIN_WINDOW: &str = "repairRefusedLoginWindow";
+
+/// Pode reparar agora? Nunca no meio de um cadastro nem com a janela de login
+/// aberta (a pessoa pode estar usando).
+fn repair_allowed(signup_active: bool, login_window_open: bool) -> Result<(), &'static str> {
+    if signup_active {
+        return Err(REPAIR_REFUSED_SIGNUP);
+    }
+    if login_window_open {
+        return Err(REPAIR_REFUSED_LOGIN_WINDOW);
+    }
+    Ok(())
+}
+
+fn signup_running() -> bool {
+    false
+}
+
+/// "Reparar" da checagem do navegador: os mesmos passos da recuperação do
+/// criador. Fecha só os processos do navegador que usam os perfis do app
+/// (`_login` e `_diagnostic`, nunca o Chrome da pessoa nem os perfis das
+/// contas), solta as travas, apaga o perfil anônimo (o persistente,
+/// `Login.PersistentProfile`, perde só as travas) e roda a checagem de novo.
+#[tauri::command]
+pub async fn repair_login_browser(
+    app: AppHandle,
+    chromium: State<'_, ChromiumManager>,
+    settings: State<'_, SettingsStore>,
+) -> Result<Vec<DiagnosticCheck>, String> {
+    repair_allowed(signup_running(), chromium.is_alive(LOGIN_KEY)).map_err(str::to_string)?;
+    let login = ChromiumManager::login_profile(&app)?;
+    let persistent = super::commands::keeps_browser_data(&settings);
+    let mut freed = release_profile(&login, !persistent).await;
+    if let Some(root) = login.parent() {
+        freed &= release_profile(&root.join("_diagnostic"), true).await;
+    }
+    if freed {
+        crate::emit_session_log(
+            &app,
+            "info",
+            "browser",
+            log_msg!("Login browser repaired: its leftover windows were closed and the profile locks cleared"),
+        );
+    } else {
+        crate::emit_session_log(
+            &app,
+            "warn",
+            "browser",
+            log_msg!("Login browser repair: a browser file is still in use; restart the PC if the check keeps failing"),
+        );
+    }
+    run_browser_diagnostics(app, chromium, settings).await
 }
 
 #[cfg(test)]
@@ -249,8 +318,30 @@ mod browser_diagnose_tests {
     #[test]
     fn the_roblox_line_only_shows_when_the_browser_got_that_far() {
         assert!(roblox_check(None).is_none());
-        assert_eq!(roblox_check(Some(true)).map(|c| c.reason), Some("reachable"));
-        assert_eq!(roblox_check(Some(false)).map(|c| c.status), Some(CheckStatus::Problem));
+        assert_eq!(roblox_check(Some(Ok(()))).map(|c| c.reason), Some("reachable"));
+        let failed = roblox_check(Some(Err(PageLoadFailure::Net("net::ERR_CONNECTION_RESET".into()))));
+        assert_eq!(failed.map(|c| (c.status, c.reason)), Some((CheckStatus::Problem, "unreachable")));
+    }
+
+    /// Relato de 04/12/2026: a linha só dizia "não carregou". Agora diz se foi
+    /// o Roblox limitando esta rede, outro código HTTP ou a página que nunca
+    /// respondeu.
+    #[test]
+    fn the_roblox_line_says_why_the_page_did_not_load() {
+        let rate = roblox_check(Some(Err(PageLoadFailure::Http(429)))).unwrap();
+        assert_eq!((rate.status, rate.reason), (CheckStatus::Problem, "rateLimited"));
+        let http = roblox_check(Some(Err(PageLoadFailure::Http(403)))).unwrap();
+        assert_eq!((http.reason, http.count), ("httpError", Some(403)));
+        assert_eq!(roblox_check(Some(Err(PageLoadFailure::Timeout))).unwrap().reason, "timeout");
+    }
+
+    /// O Reparar nunca mexe no perfil com um cadastro rodando ou a janela de
+    /// login aberta.
+    #[test]
+    fn repair_is_refused_while_the_profile_is_in_use() {
+        assert_eq!(repair_allowed(true, false), Err(REPAIR_REFUSED_SIGNUP));
+        assert_eq!(repair_allowed(false, true), Err(REPAIR_REFUSED_LOGIN_WINDOW));
+        assert_eq!(repair_allowed(false, false), Ok(()));
     }
 
     #[test]
@@ -266,13 +357,13 @@ mod browser_diagnose_tests {
     async fn real_browser_check_opens_reaches_roblox_and_cleans_up() {
         let binary = PathBuf::from(std::env::var("RAM_CHROME_BINARY").expect("RAM_CHROME_BINARY"));
         let profile = std::env::temp_dir().join(format!("ram-real-diagnose-{}", std::process::id()));
-        let (outcome, loaded) = try_open(&binary, &profile).await;
+        let (outcome, loaded) = try_open(&binary, &profile, true).await;
         eprintln!("outcome {outcome:?}, roblox page loaded: {loaded:?}");
         assert!(matches!(outcome, StartOutcome::Opened { .. }), "{outcome:?}");
-        assert_eq!(loaded, Some(true));
+        assert_eq!(loaded, Some(Ok(())));
         assert!(!profile.exists(), "the test profile was left behind");
 
-        let (outcome, _) = try_open(&std::env::temp_dir().join("not-a-browser.exe"), &profile).await;
+        let (outcome, _) = try_open(&std::env::temp_dir().join("not-a-browser.exe"), &profile, false).await;
         assert_eq!(outcome, StartOutcome::SpawnFailed);
     }
 }
