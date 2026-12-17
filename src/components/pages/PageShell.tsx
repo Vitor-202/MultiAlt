@@ -7,7 +7,7 @@ import type { ProFeatureCode } from "../../upgrade/catalog";
 
 /**
  * Casca comum das páginas da área principal (Session, AFK Mode, Avatars,
- * Scripts, Theme, Nexus, Settings). Antes cada uma era um modal centralizado;
+ * Scripts, Theme, Settings). Antes cada uma era um modal centralizado;
  * agora ocupam a área inteira à direita da barra lateral, com cabeçalho
  * próprio: título, uma frase do que a página faz e as ações dela.
  *

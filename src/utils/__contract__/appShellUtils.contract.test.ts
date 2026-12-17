@@ -74,13 +74,11 @@ describe("feature flags (VITE_ENABLE_*)", () => {
 
   it("keeps the documented defaults when nothing is set", async () => {
     const flags = await load({
-      VITE_ENABLE_NEXUS: "",
       VITE_ENABLE_WEBSERVER: "",
       VITE_ENABLE_AVATAR_BATCH: "",
       VITE_ENABLE_HELP_BUTTON: "",
       VITE_ENABLE_GROUPS: "",
     });
-    expect(flags.ENABLE_NEXUS).toBe(true);
     expect(flags.ENABLE_WEBSERVER).toBe(true);
     expect(flags.ENABLE_AVATAR_BATCH).toBe(true);
     expect(flags.ENABLE_HELP_BUTTON).toBe(true);
@@ -88,12 +86,12 @@ describe("feature flags (VITE_ENABLE_*)", () => {
   });
 
   it.each(["0", "false", "no", "off", " OFF "])("reads %j as off", async (value) => {
-    const flags = await load({ VITE_ENABLE_NEXUS: value });
-    expect(flags.ENABLE_NEXUS).toBe(false);
+    const flags = await load({ VITE_ENABLE_WEBSERVER: value });
+    expect(flags.ENABLE_WEBSERVER).toBe(false);
   });
 
   it("keeps the default for an unrecognised value", async () => {
-    const flags = await load({ VITE_ENABLE_NEXUS: "maybe" });
-    expect(flags.ENABLE_NEXUS).toBe(true);
+    const flags = await load({ VITE_ENABLE_WEBSERVER: "maybe" });
+    expect(flags.ENABLE_WEBSERVER).toBe(true);
   });
 });

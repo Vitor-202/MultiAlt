@@ -50,7 +50,7 @@ const PAGES: Record<number, FixturePage> = {
       "New this week: the fall update with new vehicles and faster heists.\n\n" +
       "Team up with friends or go solo. Pick a side: plan the robbery with the criminals, or keep the city safe with the police. " +
       "Unlock faster cars, better gear and new places to rob as you play.\n\n" +
-      "Tips:\n- Join the group for a free bonus in the shop.\n- Servers fill up fast on weekends: pick one with room for your whole squad.\n- Report exploiters with the in-game menu.\n\n" +
+      "Tips:\n- Join the group for a free bonus in the shop.\n- Servers fill up fast on weekends: pick one with room for your whole squad.\n- Report rule breakers with the in-game menu.\n\n" +
       "Thanks for playing and for all the feedback on the last update!",
     creator: { id: 4_400_001, name: "Badimo", kind: "Group", verified: true },
     playing: 5183,

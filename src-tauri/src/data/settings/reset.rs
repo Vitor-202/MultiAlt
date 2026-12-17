@@ -236,8 +236,11 @@ mod settings_reset_tests {
         [Isolation]\n\
         Mode=Full\n\
         SpoofMachineGuid=true\n\
+        SpoofMacAddress=true\n\
+        TargetAdapter=0007\n\
         BackupMachineGuid=1111-2222\n\
         BackupNetworkAddress=AABBCC\n\
+        BackupAdapterId=0007\n\
         [Optimization]\n\
         NormalFastFlagsJson={\"FFlagX\":true}\n\
         MemoryLimit=4096\n\
@@ -278,19 +281,39 @@ mod settings_reset_tests {
             "General.EncryptionMethod",
             "General.EncryptionOnboardingState",
             "WebServer.Password",
+            "Isolation.SpoofMachineGuid",
+            "Isolation.SpoofMacAddress",
+            "Isolation.TargetAdapter",
             "Isolation.BackupMachineGuid",
             "Isolation.BackupNetworkAddress",
             "Isolation.BackupAdapterId",
             "Webhook.Url",
-            "Generator.SignupUsernameNext",
         ] {
             assert!(!scope.contains(protected), "{protected} must never be reset");
         }
-        for section in ["Webhook", "AccountControl", "Python", "Prompts", "Live", "Recordings", "Generator"] {
+        for section in ["Webhook", "AccountControl", "Python", "Prompts", "Live", "Recordings"] {
             assert!(
                 !scope.iter().any(|k| k.starts_with(&format!("{section}."))),
                 "section {section} lives outside the Settings page"
             );
+        }
+    }
+
+    /// 3.3.0: as chaves antigas da troca de MachineGuid/MAC não têm mais tela nem
+    /// padrão; "Reset to default" não pode apagá-las (dado do usuário).
+    #[test]
+    fn reset_leaves_the_old_identifier_keys_in_the_ini() {
+        let store = store_with("full", CUSTOMIZED);
+        store.reset_settings_page(true).unwrap();
+        for (key, value) in [
+            ("SpoofMachineGuid", "true"),
+            ("SpoofMacAddress", "true"),
+            ("TargetAdapter", "0007"),
+            ("BackupMachineGuid", "1111-2222"),
+            ("BackupNetworkAddress", "AABBCC"),
+            ("BackupAdapterId", "0007"),
+        ] {
+            assert_eq!(get(&store, "Isolation", key).as_deref(), Some(value), "Isolation.{key}");
         }
     }
 
@@ -308,7 +331,6 @@ mod settings_reset_tests {
         assert_eq!(get(&store, "Developer", "EnableWebServer").as_deref(), Some("false"));
         assert_eq!(get(&store, "WebServer", "WebServerPort").as_deref(), Some("7963"));
         assert_eq!(get(&store, "Isolation", "Mode").as_deref(), Some("Off"));
-        assert_eq!(get(&store, "Isolation", "SpoofMachineGuid").as_deref(), Some("false"));
         assert_eq!(get(&store, "Afk", "ShakeToStop").as_deref(), Some("false"));
         assert_eq!(get(&store, "General", "UnlockFPS").as_deref(), Some("false"));
         assert_eq!(get(&store, "General", "MaxFPSValue").as_deref(), Some("120"));
@@ -330,6 +352,7 @@ mod settings_reset_tests {
             ("General", "AccountListView", "grid"),
             ("General", "GroupOrder", "[\"a\",\"b\"]"),
             ("WebServer", "Password", "hunter2"),
+            ("Isolation", "SpoofMachineGuid", "true"),
             ("Isolation", "BackupMachineGuid", "1111-2222"),
             ("Isolation", "BackupNetworkAddress", "AABBCC"),
             ("Webhook", "Url", "https://discord.com/api/webhooks/1/abc"),

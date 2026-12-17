@@ -12,7 +12,7 @@ import { useTr } from "../../i18n/text";
 import { Button } from "../ui/Button";
 import { SettingRow, SettingsPane } from "./settingsLayout";
 import { VersionUpdateCheck } from "./versions/VersionUpdateCheck";
-import { ExecutorVersion, VersionFolder, versionIdOf, versionName } from "./versions/ExecutorVersion";
+import { VersionFolder, versionIdOf, versionName } from "./versions/VersionFolder";
 import { SettingsGroup } from "./SettingsGroup";
 
 /**
@@ -152,13 +152,6 @@ export function VersionsTab({ s }: { s: UseSettingsReturn }) {
           below={<VersionFolder path={version.installPath} />}
         />
       ))}
-      <ExecutorVersion
-        installed={installed}
-        onChanged={async () => {
-          await reload();
-          await s.load();
-        }}
-      />
 
       </SettingsGroup>
       <SettingsGroup id="versions-downloader" title={t("Downloader")}>

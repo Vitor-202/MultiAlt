@@ -42,7 +42,7 @@ beforeEach(() => {
   resetEasySetupPageStateForTests();
   localStorage.clear();
   vi.mocked(openUpgradeDialog).mockClear();
-  setInvokeMap({ get_pc_specs: SAMPLE_PC, get_usage_summary: SUMMARY, get_nexus_accounts: [] });
+  setInvokeMap({ get_pc_specs: SAMPLE_PC, get_usage_summary: SUMMARY });
 });
 afterEach(() => {
   cleanup();

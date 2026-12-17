@@ -44,7 +44,6 @@ import {
   type BottingStartConfig,
   type BottingStatus,
   type BrowserDownloadState,
-  type EditionSwitchOutcome,
   type LaunchAttempt,
   type LaunchLogEntry,
   type LaunchLogLevel,
@@ -57,7 +56,6 @@ import {
 } from "../../store";
 import type { Account, LaunchPreset, LaunchPresetView, ServerPreference, ThemeData } from "../../types";
 import type { ToastTone } from "../../utils/toastTone";
-import type { UpdaterFeatureChannel } from "../../updaterChannels";
 
 /** Todo nome de tipo que o store exporta hoje (os consumidores importam vários). */
 export type B16StoreTypeSurface = [
@@ -76,7 +74,6 @@ export type B16StoreTypeSurface = [
   BottingStartConfig,
   BottingStatus,
   BrowserDownloadState,
-  EditionSwitchOutcome,
   LaunchAttempt,
   LaunchLogEntry,
   LaunchLogLevel,
@@ -168,7 +165,6 @@ const STORE_KEYS: Record<keyof StoreValue, true> = {
   dismissAfkEmergencyStop: true,
   dismissClosedClient: true,
   dismissToast: true,
-  dismissUnsavedAccounts: true,
   encryptionSetupError: true,
   encryptionSetupMode: true,
   encryptionSetupOpen: true,
@@ -181,7 +177,6 @@ const STORE_KEYS: Record<keyof StoreValue, true> = {
   focusRobloxClient: true,
   followUserState: true,
   friendLinkState: true,
-  generatorDialogOpen: true,
   groupDragState: true,
   groups: true,
   handleSelect: true,
@@ -220,7 +215,6 @@ const STORE_KEYS: Record<keyof StoreValue, true> = {
   openContextMenu: true,
   openEncryptionSetupFromSettings: true,
   openFirstRunWalkthroughFromSettings: true,
-  openGeneratorDialog: true,
   openLoginBrowser: true,
   openPresetsDialog: true,
   openSettingsSection: true,
@@ -280,7 +274,6 @@ const STORE_KEYS: Record<keyof StoreValue, true> = {
   setDefaultVersion: true,
   setDiagnosticsOpen: true,
   setError: true,
-  setGeneratorDialogOpen: true,
   setGroupDragState: true,
   setHideUsernames: true,
   setImportDialogOpen: true,
@@ -290,7 +283,6 @@ const STORE_KEYS: Record<keyof StoreValue, true> = {
   setLaunchPreparing: true,
   setLaunchQueuePaused: true,
   setMissingAssets: true,
-  setNexusOpen: true,
   setPlaceId: true,
   setQuickLoginOpen: true,
   setScriptsOpen: true,
@@ -327,8 +319,6 @@ const STORE_KEYS: Record<keyof StoreValue, true> = {
   stopAutoReconnect: true,
   stopBottingMode: true,
   stopLaunchQueue: true,
-  switchEdition: true,
-  switchToCompleteEdition: true,
   termsByUserId: true,
   termsChecking: true,
   termsDialogIds: true,
@@ -342,7 +332,6 @@ const STORE_KEYS: Record<keyof StoreValue, true> = {
   startOverForgottenPassword: true,
   unlockApp: true,
   unlocking: true,
-  unsavedAccounts: true,
   updateAccount: true,
   updateDialogOpen: true,
   updateInfo: true,
@@ -579,8 +568,6 @@ describe("B16 — assinaturas (conferidas pelo tsc)", () => {
         options?: { noUpdateMessage?: string; autoInstall?: boolean }
       ) => Promise<boolean>
     >();
-    expectTypeOf<StoreValue["switchEdition"]>().toEqualTypeOf<(target: UpdaterFeatureChannel) => Promise<EditionSwitchOutcome>>();
-    expectTypeOf<EditionSwitchOutcome>().toEqualTypeOf<"started" | "unavailable" | "failed">();
     expectTypeOf<AppPage>().toEqualTypeOf<
       | "accounts"
       | "session"
@@ -597,7 +584,6 @@ describe("B16 — assinaturas (conferidas pelo tsc)", () => {
       | "notes"
       | "theme"
       | "mods"
-      | "nexus"
       | "webserver"
       | "settings"
       | "changelog"

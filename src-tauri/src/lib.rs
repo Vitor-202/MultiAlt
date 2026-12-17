@@ -21,8 +21,6 @@ mod license;
 // Mods de aparência (docs/features/mods.md), nas duas builds.
 mod mods;
 mod nav_guard;
-#[cfg(feature = "nexus")]
-mod nexus;
 mod platform;
 mod python;
 mod roblox_log;
@@ -707,9 +705,10 @@ pub fn run() {
     if let Err(e) = accounts.load() {
         eprintln!("Warning: Failed to load accounts: {e}");
     }
-    // Um cadastro do criador que o app fechou (ou caiu) no meio: o usuário e a
-    // senha do diário viram "conta possível" no arquivo de resgate (não
-    // precisa do cofre aberto), e o lembrete da tela aponta o arquivo.
+    // Sobra de uma versão anterior: um diário de cadastro que o app deixou aberto
+    // (a senha que estava no campo) vira "conta possível" no arquivo de resgate
+    // (não precisa do cofre aberto), e o lembrete da tela aponta o arquivo.
+    // Nada mais escreve esse diário; isto só devolve o que já estava lá.
     let _ = accounts.recover_pending_signups();
     match accounts.needs_password() {
         Ok(true) => eprintln!("Encrypted account file detected, password required"),
@@ -873,19 +872,6 @@ pub fn run() {
             // A lista de FastFlags permitidas se atualiza sozinha; o launch nunca espera.
             #[cfg(target_os = "windows")]
             tauri::async_runtime::spawn(api::fastflag_allowlist::refresh_daily());
-
-            #[cfg(feature = "nexus")]
-            if settings.get_bool("AccountControl", "StartOnLaunch") {
-                let port = nexus::port_or_default(settings.get_int("AccountControl", "NexusPort"));
-                let open_to_lan = settings.get_bool("AccountControl", "AllowExternalConnections");
-                let handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    match nexus::websocket::nexus().start(port, open_to_lan, handle).await {
-                        Ok(bound) => eprintln!("Nexus server started on port {bound}"),
-                        Err(e) => eprintln!("Failed to start Nexus server: {e}"),
-                    }
-                });
-            }
 
             #[cfg(feature = "webserver")]
             if settings.get_bool("Developer", "EnableWebServer") {
@@ -1103,8 +1089,6 @@ pub fn run() {
             // commands/isolation.rs
             isolation_dry_run,
             isolation_get_status,
-            isolation_list_adapters,
-            isolation_restore_network_identifiers,
             isolation_save,
             // commands/launch.rs
             answer_wrong_account_queue,
@@ -1197,43 +1181,16 @@ pub fn run() {
             discord_presence::set_discord_presence,
             discord_presence::stop_discord_presence,
             // commands/services.rs
-            add_nexus_account,
-            clear_nexus_log,
-            export_nexus_lua,
-            find_executor_autoexec_folders,
-            forget_executor_folder,
-            get_nexus_accounts,
-            get_nexus_elements,
-            get_nexus_diagnosis,
-            get_nexus_log,
-            get_nexus_lua_state,
-            get_nexus_status,
             get_report_environment,
             get_web_server_status,
-            install_nexus_lua,
             license_open_store,
-            nexus_send_command,
-            nexus_test_connection,
-            nexus_send_to_all,
             open_discord_invite,
             get_third_party_notices,
             open_feedback_form,
             open_repo_url,
-            remove_nexus_accounts,
-            set_nexus_element_value,
-            set_nexus_ticked,
-            get_nexus_scripts,
-            save_nexus_script,
-            delete_nexus_script,
-            set_nexus_script_accounts,
-            set_nexus_account_scripts,
-            start_nexus_server,
             start_web_server,
-            stop_nexus_server,
-            sync_nexus_lua_autoexec,
             stop_web_server,
             sync_windows_navbar_theme,
-            update_nexus_account,
             // commands/session_history.rs
             clear_session_history,
             delete_game_session,

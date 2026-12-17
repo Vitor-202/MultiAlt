@@ -2511,7 +2511,7 @@ enum OutdatedVersionChoice {
     UseCurrent,
     /// Abrir a atual e deixar de usar a velha (padrão e contas).
     SwitchToCurrent,
-    /// Abrir a velha e mantê-la: o executor da pessoa precisa dela; não pergunta mais (01/12/2026).
+    /// Abrir a velha e mantê-la: a pessoa precisa dela; não pergunta mais (01/12/2026).
     Keep,
 }
 
@@ -2783,7 +2783,7 @@ pub(crate) async fn resolve_client_dir(
 
 /// A linha que todo launch escreve no Console: a versão e a pasta de onde o cliente abriu (catálogo, Roblox ou
 /// bootstrapper). Pedido do suporte (01/12/2026): o launch normal não dizia nada sobre versão, e era isso que um
-/// cliente com executor precisava mostrar. `version_id`: a versão do catálogo; sem ela, o nome da pasta
+/// cliente que precisava dela mostrar. `version_id`: a versão do catálogo; sem ela, o nome da pasta
 /// (`version-…`) diz a build.
 fn client_folder_line(version_id: Option<&str>, dir: &str, bootstrapper: Option<&str>) -> LogMsg {
     let folder_name = std::path::Path::new(dir.trim_end_matches(['\\', '/']))
@@ -6073,7 +6073,7 @@ mod outdated_version_choice_tests {
     const OLD: Option<RememberedAnswer> = Some(RememberedAnswer::Old);
     const CURRENT: Option<RememberedAnswer> = Some(RememberedAnswer::Current);
 
-    /// Cliente PRO com o Volt (01/12/2026): o executor só roda numa versão velha. "Keep" abre sem perguntar em todo
+    /// Cliente PRO (01/12/2026): a ferramenta só roda numa versão velha. "Keep" abre sem perguntar em todo
     /// caminho, inclusive no manual.
     #[test]
     fn a_kept_version_opens_everywhere_without_asking() {
@@ -6238,7 +6238,7 @@ mod outdated_version_choice_tests {
 
     /// Auditoria B1 (02/12/2026): a pergunta de uma versão empurrada da tela pela de outra versão mandava
     /// `UseCurrent`, igual a um clique, e isso ficava lembrado como a resposta da pessoa — daí em diante a reconexão e
-    /// o Auto Rejoin daquela conta abriam a atual sem perguntar (o executor não injeta). Agora quem esperava fica
+    /// o Auto Rejoin daquela conta abriam a atual sem perguntar (a ferramenta não injeta). Agora quem esperava fica
     /// **sem resposta**, na hora (o canal fecha: ninguém espera os 2 min por uma pergunta que saiu da tela), e o
     /// caminho abre a atual sem lembrar nada, como no tempo esgotado.
     #[cfg(target_os = "windows")]

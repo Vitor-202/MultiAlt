@@ -48,9 +48,6 @@ export const SCRIPT_INVOKE_COMMANDS: readonly string[] = Object.freeze([
   "botting_account_action",
   "start_web_server",
   "stop_web_server",
-  "start_nexus_server",
-  "stop_nexus_server",
-  "nexus_send_command",
   "get_theme",
 ]);
 

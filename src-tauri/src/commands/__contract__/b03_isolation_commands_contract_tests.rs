@@ -1,7 +1,7 @@
 //! B03 contract: the isolation IPC commands and the launch step
 //! (`commands/isolation.rs`) — command names and arguments, the `[Isolation]`
-//! INI keys, the identifier backups, the "a failure never stops the launch"
-//! rule and the sign-in clean-up that lives in the same file. See
+//! INI keys, the old identifier keys that are never touched (3.3.0), the "a
+//! failure never stops the launch" rule and the sign-in clean-up that lives in the same file. See
 //! docs/gpl-rewrite/specs/B03-isolation.md. Must keep passing after the
 //! rewrite, on every platform.
 //!
@@ -44,12 +44,9 @@ fn ini(tag: &str) -> Ini {
     Ini { store: SettingsStore::new(path.clone()), path }
 }
 
-/// The seven switches the screen and the dry run send, in this order.
-const OPTION_ARGS: [(&str, &str); 7] = [
+/// The four options the screen and the dry run send, in this order.
+const OPTION_ARGS: [(&str, &str); 4] = [
     ("mode", "String"),
-    ("spoof_machine_guid", "bool"),
-    ("spoof_mac", "bool"),
-    ("target_adapter", "String"),
     ("include_studio", "bool"),
     ("preserve_fast_flags", "bool"),
     ("preserve_basic_settings", "bool"),
@@ -74,8 +71,6 @@ fn b03_commands_keep_their_names_arguments_and_return_types() {
     for (name, args, ret, is_async) in [
         ("isolation_get_status", &[][..], "->Result<serde_json::Value,String>", false),
         ("isolation_save", &OPTION_ARGS[..], "->Result<(),String>", false),
-        ("isolation_list_adapters", &[][..], "->Result<Vec<serde_json::Value>,String>", false),
-        ("isolation_restore_network_identifiers", &[][..], "->Result<(),String>", true),
         ("isolation_dry_run", &OPTION_ARGS[..], "->Result<serde_json::Value,String>", false),
     ] {
         let (params, got_ret, got_async) = b03_command(&src, name);
@@ -85,7 +80,7 @@ fn b03_commands_keep_their_names_arguments_and_return_types() {
         assert!(lib.contains(&format!("{name},")), "{name} must stay registered in lib.rs");
     }
     // Commands that read settings take the SettingsStore by State.
-    for name in ["isolation_get_status", "isolation_save", "isolation_restore_network_identifiers"] {
+    for name in ["isolation_get_status", "isolation_save"] {
         let (params, _, _) = b03_command(&src, name);
         assert!(params.iter().any(|(_, t)| t.contains("State<") && t.contains("SettingsStore")), "{name}");
     }
@@ -98,31 +93,21 @@ fn b03_command_json_keys_are_fixed() {
     for key in [
         "platformSupported",
         "mode",
-        "spoofMachineGuid",
-        "spoofMac",
-        "targetAdapter",
         "includeStudio",
         "preserveFastFlags",
         "preserveBasicSettings",
-        "backupMachineGuid",
-        "backupNetworkAddress",
-        "backupAdapterId",
     ] {
         assert!(status.contains(&format!("\"{key}\"")), "isolation_get_status lost {key}");
-    }
-    let adapters = b03_fn_body(&src, "isolation_list_adapters");
-    for key in ["subkey", "description", "currentMac", "netCfgInstanceId"] {
-        assert!(adapters.contains(&format!("\"{key}\"")), "isolation_list_adapters lost {key}");
     }
     let dry = b03_fn_body(&src, "isolation_dry_run");
     for key in ["paths", "registryKeys"] {
         assert!(dry.contains(&format!("\"{key}\"")), "isolation_dry_run lost {key}");
     }
-    // Off Windows: status says unsupported, adapters is empty, the rest refuse.
+    // Off Windows: status says unsupported, the dry run refuses.
     assert!(status.contains("\"platformSupported\": false") || b03_squash(status).contains("\"platformSupported\":false"));
-    assert!(b03_squash(adapters).contains("Ok(Vec::new())"));
-    for name in ["isolation_restore_network_identifiers", "isolation_dry_run"] {
-        assert!(b03_fn_body(&src, name).contains("\"Available on Windows only\""), "{name}");
+    assert!(b03_fn_body(&src, "isolation_dry_run").contains("\"Available on Windows only\""));
+    for gone in ["isolation_list_adapters", "isolation_restore_network_identifiers"] {
+        assert!(!src.contains(gone) && !b03_read("lib.rs").contains(gone), "{gone} was removed in 3.3.0");
     }
 }
 
@@ -146,14 +131,14 @@ fn b03_saved_mode_is_canonical_and_fails_closed() {
 }
 
 #[test]
-fn b03_save_writes_exactly_the_seven_switches() {
+fn b03_save_writes_exactly_the_four_options() {
     let src = production();
     let body = b03_squash(b03_fn_body(&src, "isolation_save"));
     assert!(body.contains("normalize_isolation_mode(&mode)"), "the mode is normalized before saving");
-    for key in ["Mode", "SpoofMachineGuid", "SpoofMacAddress", "TargetAdapter", "IncludeStudio", "PreserveFastFlags", "PreserveBasicSettings"] {
+    for key in ["Mode", "IncludeStudio", "PreserveFastFlags", "PreserveBasicSettings"] {
         assert!(body.contains(&format!("\"Isolation\",\"{key}\"")), "isolation_save lost {key}");
     }
-    assert!(body.contains("target_adapter.trim()"), "the adapter is trimmed");
+    assert_eq!(body.matches("settings.set(").count(), 4, "exactly four writes");
     assert!(body.contains("\"true\"") && body.contains("\"false\""), "booleans are written as true/false");
     assert!(!body.contains("Backup"), "saving never touches the identifier backups");
 }
@@ -164,17 +149,13 @@ fn b03_options_come_from_the_isolation_section() {
     let empty = ini("defaults");
     let o = isolation_options_from_settings(&empty.store);
     assert_eq!(o.mode.as_str(), "off");
-    assert!(!o.spoof_machine_guid && !o.spoof_mac && !o.include_studio);
-    assert_eq!(o.target_adapter, "");
+    assert!(!o.include_studio);
     assert!(o.preserve_fast_flags && o.preserve_basic_settings, "absent preserve keys mean on");
     assert!(!o.does_anything());
 
     let set = ini("mapped");
     for (k, v) in [
         ("Mode", "full"),
-        ("SpoofMachineGuid", "true"),
-        ("SpoofMacAddress", "true"),
-        ("TargetAdapter", "0007"),
         ("IncludeStudio", "true"),
         ("PreserveFastFlags", "false"),
         ("PreserveBasicSettings", "nope"),
@@ -183,79 +164,38 @@ fn b03_options_come_from_the_isolation_section() {
     }
     let o = isolation_options_from_settings(&set.store);
     assert_eq!(o.mode.as_str(), "full", "the mode is read case-insensitively");
-    assert!(o.spoof_machine_guid && o.spoof_mac && o.include_studio);
-    assert_eq!(o.target_adapter, "0007");
+    assert!(o.include_studio);
     assert!(!o.preserve_fast_flags);
     assert!(!o.preserve_basic_settings, "any stored value but \"true\" is off");
 
     let loose = ini("loose");
-    for k in ["SpoofMachineGuid", "SpoofMacAddress", "IncludeStudio"] {
-        loose.store.set("Isolation", k, "TRUE").unwrap();
-    }
+    loose.store.set("Isolation", "IncludeStudio", "TRUE").unwrap();
     let o = isolation_options_from_settings(&loose.store);
-    assert!(!o.spoof_machine_guid && !o.spoof_mac && !o.include_studio, "only the exact \"true\" turns a switch on");
+    assert!(!o.include_studio, "only the exact \"true\" turns a switch on");
 }
 
-#[cfg(target_os = "windows")]
+/// 3.3.0: the MachineGuid/MAC change is gone. The old INI keys stay in the
+/// user's file, but this file never reads, writes or clears them, and nothing
+/// here can start an elevated step.
 #[test]
-fn b03_identifier_backups_keep_the_first_original() {
-    let s = ini("backups");
-    persist_isolation_backups(&s.store, &platform::windows::IsolationReport::default());
-    for k in ["BackupMachineGuid", "BackupAdapterId", "BackupNetworkAddress"] {
-        assert_eq!(s.store.get_string("Isolation", k), "", "nothing captured: nothing written ({k})");
-    }
-
-    let first = platform::windows::IsolationReport {
-        captured_machine_guid: Some("GUID-ORIGINAL".into()),
-        captured_adapter_subkey: Some("0007".into()),
-        captured_network_address: None,
-        ..Default::default()
-    };
-    persist_isolation_backups(&s.store, &first);
-    assert_eq!(s.store.get_string("Isolation", "BackupMachineGuid"), "GUID-ORIGINAL");
-    assert_eq!(s.store.get_string("Isolation", "BackupAdapterId"), "0007");
-    assert_eq!(s.store.get_string("Isolation", "BackupNetworkAddress"), "", "no previous MAC = empty");
-
-    let spoofed = platform::windows::IsolationReport {
-        captured_machine_guid: Some("GUID-SPOOFED".into()),
-        captured_adapter_subkey: Some("0009".into()),
-        captured_network_address: Some("02AABBCCDDEE".into()),
-        ..Default::default()
-    };
-    persist_isolation_backups(&s.store, &spoofed);
-    assert_eq!(s.store.get_string("Isolation", "BackupMachineGuid"), "GUID-ORIGINAL", "never overwritten");
-    assert_eq!(s.store.get_string("Isolation", "BackupAdapterId"), "0007");
-    assert_eq!(s.store.get_string("Isolation", "BackupNetworkAddress"), "");
-}
-
-#[test]
-fn b03_restore_needs_a_backup_and_clears_it_only_after_success() {
+fn b03_old_identifier_keys_are_never_read_or_written_by_the_commands() {
     let src = production();
-    let body = b03_fn_body(&src, "isolation_restore_network_identifiers");
-    assert!(body.contains("\"No backup values stored; nothing to restore\""));
-    for k in ["BackupMachineGuid", "BackupAdapterId", "BackupNetworkAddress"] {
-        assert!(body.contains(&format!("\"{k}\"")), "restore reads/clears {k}");
+    for needle in ["Spoof", "TargetAdapter", "Backup", "persist_isolation_backups", "restore_network_identifiers"] {
+        assert!(!src.contains(needle), "commands/isolation.rs must not touch {needle}");
     }
-    let refuse = body.find("\"No backup values stored; nothing to restore\"").unwrap();
-    let call = body.find("::restore_network_identifiers(").expect("calls the platform restore");
-    let clear = body.find("\"BackupMachineGuid\", \"\"").expect("clears the GUID backup");
-    assert!(refuse < call && call < clear, "refuse without backup → restore → then clear");
-    assert!(body.contains("??"), "a failed restore keeps the backups (error returned before clearing)");
 }
 
 // ---- the launch step ----------------------------------------------------------------
 
 #[test]
-fn b03_pre_launch_step_does_nothing_when_off_and_keeps_backups_on_failure() {
+fn b03_pre_launch_step_does_nothing_when_the_cleanup_is_off() {
     let src = production();
     let body = b03_fn_body(&src, "run_pre_launch_isolation");
     let off = body.find("does_anything()").expect("checks does_anything");
     let work = body.find("spawn_blocking").expect("runs off the async thread");
-    assert!(off < work, "Off + no spoof returns before any work");
+    assert!(off < work, "Off returns before any work");
     assert!(b03_squash(body).contains("returnOk(None)"));
     assert!(body.contains("apply_pre_launch("));
-    assert_eq!(body.matches("persist_isolation_backups(").count(), 2, "backups are kept on success and on failure");
-    assert!(body.contains("failure.partial"));
 }
 
 #[test]

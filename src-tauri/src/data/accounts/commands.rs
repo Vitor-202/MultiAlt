@@ -175,9 +175,8 @@ mod screen_account_tests {
     }
 }
 
-/// Se as contas novas podem ser gravadas agora e se ficou um arquivo de
-/// resgate (fiscalização v3, F-08). Só leitura: a recusa de verdade continua em
-/// `ensure_new_accounts_can_be_saved`, no começo de cada lote.
+/// Se ficou um arquivo de resgate de uma versão anterior (fiscalização v3,
+/// F-08). Só leitura, e só o caminho.
 #[tauri::command]
 pub fn get_new_accounts_save_state(state: tauri::State<'_, AccountStore>) -> NewAccountsSaveState {
     state.new_accounts_save_state()

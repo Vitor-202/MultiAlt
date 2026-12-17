@@ -331,28 +331,9 @@ export function tourHandler(base: InvokeHandler, userIds: number[]): InvokeHandl
           userIds: [],
           accounts: [],
         };
-      case "get_signup_status":
-        return {
-          active: false,
-          current: 0,
-          total: 0,
-          created: 0,
-          phase: "idle",
-          identity: null,
-          lastError: null,
-          createdUsernames: [],
-        };
 
       case "get_web_server_status":
         return { running: false, port: 7963 };
-      case "get_nexus_status":
-        return { running: false, port: null, connected_count: 0 };
-      case "get_nexus_accounts":
-        return [];
-      case "get_nexus_elements":
-        return [];
-      case "get_nexus_log":
-        return [];
 
       case "get_theme_presets":
         return [];
@@ -370,11 +351,6 @@ export function tourHandler(base: InvokeHandler, userIds: number[]): InvokeHandl
       case "get_universe_places":
         return [{ id: 15101393044, name: "Steal a Brainrot" }];
 
-      case "isolation_list_adapters":
-        return [
-          { subkey: "0012", description: "Intel(R) Wi-Fi 6 AX201", currentMac: null, netCfgInstanceId: "{9A1B-...}" },
-          { subkey: "0015", description: "Realtek PCIe GbE Family Controller", currentMac: "02:1A:44:9C:31:7E", netCfgInstanceId: "{4C7D-...}" },
-        ];
       case "list_display_monitors":
         return [
           { index: 0, display: 2, width: 2560, height: 1440, primary: false },

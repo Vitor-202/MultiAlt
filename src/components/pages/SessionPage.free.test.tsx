@@ -42,7 +42,7 @@ beforeEach(() => {
   resetTauriMocks();
   resetPromptMocks();
   vi.mocked(openUpgradeDialog).mockClear();
-  setInvokeMap({ get_nexus_accounts: [] });
+  setInvokeMap({});
 });
 afterEach(cleanup);
 

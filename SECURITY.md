@@ -15,8 +15,8 @@ You will get an answer as soon as possible, and you will be credited in the fix'
 ## What MultiAlt does with your data
 
 - Your accounts are stored only on your computer, encrypted (`AccountData.json`, in `%LOCALAPPDATA%\Roblox Account Manager`).
-- The app sends no analytics. It reads short announcements from `api.multialt.net` (a plain request that carries nothing about you or your PC; turn it off in Settings › App › Show announcements), and the PRO edition also talks to `api.multialt.net` for its license and updates. Beyond that, the app talks to Roblox, to this GitHub repository (update checks and release notes), and to a few public services only when you use the feature that needs them: the hashes of older Roblox builds and the executor list in Settings › Versions (weao.xyz, contacted only when you click the button that loads them; the version list itself comes from Roblox), the server region lookup (ipwho.is) and the browser used for signing in (Google's Chrome for Testing). Your cookies and passwords go only to Roblox.
-- The optional local web server and Nexus are off by default and only exist in the complete edition.
+- The app sends no analytics. It reads short announcements from `api.multialt.net` (a plain request that carries nothing about you or your PC; turn it off in Settings › App › Show announcements), and the PRO edition also talks to `api.multialt.net` for its license and updates. Beyond that, the app talks to Roblox, to this GitHub repository (update checks and release notes), and to a few public services only when you use the feature that needs them: the list of Roblox versions in Settings › Versions (from Roblox), the server region lookup (ipwho.is) and the browser used for signing in (Google's Chrome for Testing). Your cookies and passwords go only to Roblox.
+- The optional local web server is off by default.
 
 ## Downloading safely
 

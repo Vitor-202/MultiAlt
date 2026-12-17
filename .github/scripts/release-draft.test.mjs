@@ -129,11 +129,8 @@ describe("downloads and file names", () => {
   });
 
   it("requiredAssetNames lists the portable files only with the switch on", () => {
-    expect(requiredAssetNames({ version: "3.0.1", publishPortable: false })).toEqual([
-      "MultiAlt-Setup.msi",
-      "MultiAlt-Full-Setup.msi",
-    ]);
-    expect(requiredAssetNames({ version: "3.0.1", publishPortable: true })).toHaveLength(4);
+    expect(requiredAssetNames({ version: "3.0.1", publishPortable: false })).toEqual(["MultiAlt-Setup.msi"]);
+    expect(requiredAssetNames({ version: "3.0.1", publishPortable: true })).toEqual(["MultiAlt-Setup.msi", "MultiAlt_3.0.1_x64_portable.exe"]);
   });
 });
 
@@ -235,13 +232,8 @@ describe("publishing", () => {
 });
 
 describe("drafts for the shelf (fast release)", () => {
-  it("expectedAssets lists the four files the free release has, nothing more", () => {
-    expect(expectedAssets("3.2.1")).toEqual([
-      "MultiAlt-Setup.msi",
-      "MultiAlt-Full-Setup.msi",
-      "zz-MultiAlt_3.2.1_x64_en-US.msi.sig",
-      "zz-MultiAlt_3.2.1_Full-Setup.msi.sig",
-    ]);
+  it("expectedAssets lists the two files the free release has, nothing more (one edition since 3.3.0)", () => {
+    expect(expectedAssets("3.2.1")).toEqual(["MultiAlt-Setup.msi", "zz-MultiAlt_3.2.1_x64_en-US.msi.sig"]);
   });
 
   it("createDraft posts a draft pinned to the sha and first discards the old draft of the same tag", async () => {

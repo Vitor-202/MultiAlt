@@ -3,7 +3,8 @@
 //   bun .github/scripts/release-block.mjs <id> --work <pasta>
 // Entradas (ambiente): RELEASE_VERSION (número-núcleo, ex.: 3.2.1), RELEASE_CHANNEL (beta|stable), GITHUB_REPOSITORY,
 // RELEASE_KIND (opcional) e, na prateleira, GH_TOKEN, CANDIDATE_SHA, PR_NUMBER e PREVIOUS_TAG.
-// Os arquivos de cada edição ficam em `<work>/<edição>/` (`standard` e `full`): é o "artefato" quando roda no PC.
+// Os arquivos da edição única ficam em `<work>/standard/`: é o "artefato" quando roda no PC. A edição completa saiu
+// na 3.3.0 (decisão do dono, 16/12/2026): os manifestos antigos dela recebem este mesmo instalador.
 //
 // `blockCommands` é pura: devolve os passos (um comando por passo). Valores `${NOME}` no `env` de um passo são
 // trocados pelo ambiente na hora de rodar. O canário da PRO é privado e nunca entra aqui.
@@ -21,12 +22,7 @@ const EDITIONS = {
   standard: {
     dir: "standard",
     features: ["--no-default-features", "--features", "standard"],
-    vite: { VITE_ENABLE_NEXUS: "false", VITE_ENABLE_WEBSERVER: "false", VITE_ENABLE_AVATAR_BATCH: "true", VITE_ENABLE_PYTHON_SCRIPTS: "true" },
-  },
-  full: {
-    dir: "full",
-    features: ["--features", "full"],
-    vite: { VITE_ENABLE_NEXUS: "true", VITE_ENABLE_WEBSERVER: "true", VITE_ENABLE_AVATAR_BATCH: "true", VITE_ENABLE_PYTHON_SCRIPTS: "true" },
+    vite: { VITE_ENABLE_WEBSERVER: "true", VITE_ENABLE_AVATAR_BATCH: "true", VITE_ENABLE_PYTHON_SCRIPTS: "true" },
   },
 };
 const EXE = "roblox-account-manager.exe";
@@ -35,7 +31,6 @@ const SELF = ".github/scripts/release-block.mjs";
 /** Os nomes finais do instalador e da assinatura de uma edição (os mesmos de `expectedAssets`). */
 export function editionFiles(edition, version) {
   if (edition === "standard") return { msi: "MultiAlt-Setup.msi", sig: `zz-MultiAlt_${version}_x64_en-US.msi.sig` };
-  if (edition === "full") return { msi: "MultiAlt-Full-Setup.msi", sig: `zz-MultiAlt_${version}_Full-Setup.msi.sig` };
   throw new Error(`Unknown edition: ${edition}`);
 }
 
@@ -85,23 +80,14 @@ export function blockCommands(id, ctx) {
       ];
     case "build-padrao":
       return buildSteps("standard", ctx);
-    case "build-completa":
-      return buildSteps("full", ctx);
     case "abrir-padrao":
-    case "abrir-completa": {
-      const edition = id === "abrir-padrao" ? "standard" : "full";
-      return [{ cmd: "bun", args: [SELF, "ensure-webview2"], env: {} }, bootCheck(exe(edition))];
-    }
+      return [{ cmd: "bun", args: [SELF, "ensure-webview2"], env: {} }, bootCheck(exe("standard"))];
     case "pilha-padrao":
       return [stackCheck(exe("standard"))];
-    case "pilha-completa":
-      return [stackCheck(exe("full"))];
     case "prateleira-gratis": {
       const files = [
         posix(work, "standard", editionFiles("standard", version).msi),
-        posix(work, "full", editionFiles("full", version).msi),
         posix(work, "standard", editionFiles("standard", version).sig),
-        posix(work, "full", editionFiles("full", version).sig),
       ];
       const body = posix(work, "release-body.md");
       return [
@@ -137,17 +123,15 @@ export function blockCommands(id, ctx) {
 
 // --- Passos de dentro (subcomandos do próprio arquivo) ---------------------------------------------------------
 
-/** Alvo `msi`, chave pública do updater (se houver) e, na completa, o endereço `<canal>-nexus-ws`. */
+/** Alvo `msi` e a chave pública do updater (se houver). Os endereços do updater o app escolhe a cada checagem. */
 export function configureTauri({ file, edition, channel, repository, pubkey = "" }) {
+  void edition, channel, repository;
   const conf = JSON.parse(readFileSync(file, "utf8"));
   conf.bundle ??= {};
   conf.bundle.targets = ["msi"];
   conf.plugins ??= {};
   conf.plugins.updater ??= {};
   if (pubkey.trim()) conf.plugins.updater.pubkey = pubkey.trim();
-  if (edition === "full") {
-    conf.plugins.updater.endpoints = [`https://raw.githubusercontent.com/${repository}/update-manifests/${channel}-nexus-ws/latest.json`];
-  }
   writeFileSync(file, `${JSON.stringify(conf, null, 2)}\n`);
 }
 

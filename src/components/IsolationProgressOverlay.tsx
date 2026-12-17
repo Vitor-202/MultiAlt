@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { CircleCheck, Info, LoaderCircle, Shield, ShieldAlert } from "lucide-react";
+import { CircleCheck, Info, LoaderCircle, Shield } from "lucide-react";
 import { useTr } from "../i18n/text";
 
 /**
@@ -21,7 +21,7 @@ interface IsolationProgressEvent {
   finished: boolean;
 }
 
-type Tone = "error" | "skipped" | "done" | "elevation" | "running";
+type Tone = "skipped" | "done" | "running";
 
 const HIDE_AFTER_MS = 2500;
 const MB = 1024 * 1024;
@@ -34,18 +34,14 @@ export function resetIsolationSkipNotice() {
 }
 
 function toneOf(event: IsolationProgressEvent): Tone {
-  if (event.stage === "spoof-failed") return "error";
   if (event.stage === "skipped") return "skipped";
   if (event.finished) return "done";
-  if (event.stage === "requesting-elevation") return "elevation";
   return "running";
 }
 
 const TITLE: Record<Tone, string> = {
-  error: "Isolation issue",
   skipped: "Isolation skipped",
   done: "Isolation complete",
-  elevation: "Pre-launch isolation",
   running: "Pre-launch isolation",
 };
 
@@ -58,8 +54,6 @@ function sizeLabel(bytes: number): string {
 function ToneIcon({ tone }: { tone: Tone }) {
   if (tone === "done") return <CircleCheck size={16} strokeWidth={2.2} />;
   if (tone === "skipped") return <Info size={16} strokeWidth={2.2} />;
-  if (tone === "error") return <ShieldAlert size={16} strokeWidth={2.2} />;
-  if (tone === "elevation") return <ShieldAlert size={16} strokeWidth={2.2} className="animate-pulse" />;
   return (
     <>
       <Shield size={15} strokeWidth={2.2} />
@@ -120,14 +114,13 @@ export function IsolationProgressOverlay() {
   if (!current) return null;
 
   const tone = toneOf(current);
-  const urgent = tone === "error";
   const showTotals = current.pathsCleaned > 0 || current.bytesFreed > 0;
 
   return (
     <div className="pointer-events-none fixed inset-x-0 top-12 z-[60] flex justify-center px-4">
       <div
-        role={urgent ? "alert" : "status"}
-        aria-live={urgent ? "assertive" : "polite"}
+        role="status"
+        aria-live="polite"
         data-tone={tone}
         className="iso-toast pointer-events-auto animate-scale-in"
       >
@@ -137,15 +130,10 @@ export function IsolationProgressOverlay() {
         <div className="min-w-0 flex-1">
           <div className="iso-toast-title">{t(TITLE[tone])}</div>
           <div className="iso-toast-message">{current.message}</div>
-          {tone === "elevation" || showTotals ? (
+          {showTotals ? (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {tone === "elevation" ? <span className="ui-chip">{t("Accept the UAC prompt to continue")}</span> : null}
-              {showTotals ? (
-                <>
-                  <span className="ui-chip">{t("{{count}} paths", { count: current.pathsCleaned })}</span>
-                  <span className="ui-chip">{sizeLabel(current.bytesFreed)}</span>
-                </>
-              ) : null}
+              <span className="ui-chip">{t("{{count}} paths", { count: current.pathsCleaned })}</span>
+              <span className="ui-chip">{sizeLabel(current.bytesFreed)}</span>
             </div>
           ) : null}
         </div>

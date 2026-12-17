@@ -1897,7 +1897,7 @@ function harnessModeration(userId: number): { status?: Record<string, unknown>; 
       status: {
         state: "banned",
         until: new Date(Date.now() + 3 * 86400000).toISOString(),
-        note: "Exploiting",
+        note: "Harassment",
         punishment: "Ban 3 Days",
       },
     };
@@ -3012,7 +3012,7 @@ const SCENARIOS: Record<string, () => void> = {
             ? "Skipped: Roblox terminated this account."
             : "Skipped: this account is banned until " +
                 new Date(String(result.status?.until)).toLocaleString() +
-                '. Moderator note: "Exploiting"';
+                '. Moderator note: "Harassment"';
         }
         return null;
       }
@@ -4270,8 +4270,7 @@ const SCENARIOS: Record<string, () => void> = {
    * sozinho) desistiu depois de 5 tentativas. A 4ª, do site, nunca reconecta.
    *
    * Chaves de reconexão do "Em jogo": o padrão (`General.AutoReconnect`) está
-   * ligado, a 2ª conta desligou a sua (campo `AutoReconnect`), e a 3ª tem o
-   * AutoRelaunch do Nexus (`get_nexus_accounts`). `update_account` guarda em
+   * ligado e a 2ª conta desligou a sua (campo `AutoReconnect`). `update_account` guarda em
    * memória o que a chave e o lote gravam.
    *
    * Sessão de agora de cada linha do "Em jogo" (`get_current_sessions`): jogo,
@@ -4580,10 +4579,6 @@ const SCENARIOS: Record<string, () => void> = {
         if (next && index >= 0) accounts[index] = next;
         return null;
       }
-      // A 3ª conta tem o AutoRelaunch do Nexus ligado: a chave dela fica travada.
-      if (cmd === "get_nexus_accounts") {
-        return rows[2] ? [{ username: accounts[2].Username, auto_relaunch: true }] : [];
-      }
       // Os botões só chegam ao backend: quem muda o estado é ele, e aqui não há backend.
       if (cmd === "stop_auto_reconnect" || cmd === "retry_auto_reconnect") return true;
       return baseHandler(cmd, args);
@@ -4763,7 +4758,7 @@ const SCENARIOS: Record<string, () => void> = {
       setTimeout(() => {
         harnessEmit("account-moderation", {
           userId: id(26),
-          status: { state: "banned", until: new Date(started + 6 * DAY).toISOString(), note: "Exploiting", punishment: "Ban 7 Days" },
+          status: { state: "banned", until: new Date(started + 6 * DAY).toISOString(), note: "Harassment", punishment: "Ban 7 Days" },
         });
       }, 900);
     }
@@ -4886,49 +4881,6 @@ const SCENARIOS: Record<string, () => void> = {
    * gravação a cada 2 min 30 s; reconexão ligada, 45 s. `&recs=0` sobe com a
    * biblioteca vazia; `&overrides=0`, sem escolha por conta.
    */
-  /**
-   * Criador de contas que terminou sem ver o cookie (`?scenario=signup-possible`):
-   * o aviso de "conta possível" chega ~1 s depois da abertura, como o evento
-   * `account-not-saved` do backend, e o status do cadastro mostra a página do
-   * Roblox que não abriu (`&state=blocked`: limite de rede; `&state=blank`:
-   * página em branco). `&nofile=1` = o arquivo de resgate não pôde ser gravado.
-   */
-  "signup-possible"() {
-    const state = params.get("state") ?? "blank";
-    const lastError =
-      state === "blocked"
-        ? "Roblox is limiting new sign-ups from this network. Wait a few minutes and try again."
-        : "Roblox did not answer and the sign-up page stayed blank. Check the internet, a VPN or proxy, and try again in a few minutes.";
-    setInvokeHandler((cmd, args) => {
-      if (cmd === "get_signup_status") {
-        return {
-          active: false,
-          current: 1,
-          total: 3,
-          created: 0,
-          phase: "error",
-          identity: null,
-          lastError,
-          lastErrorKey: lastError,
-          lastErrorParams: null,
-          createdUsernames: [],
-        };
-      }
-      return baseHandler(cmd, args);
-    });
-    setTimeout(() => {
-      harnessEmit("account-not-saved", {
-        username: "Gerado_k3p9z",
-        password: "Gerada!123",
-        userId: null,
-        reason: "the sign-up was stopped before the app saw the account",
-        rescueFile: params.get("nofile") === "1" ? null : "C:\\Users\\demo\\AppData\\Roaming\\MultiAlt\\UnsavedAccounts.txt",
-        rescueError: params.get("nofile") === "1" ? "access denied" : null,
-        possible: true,
-      });
-    }, 1000);
-  },
-
   recordings() {
     settings.Afk = {
       IntervalMinutes: "2",
@@ -5152,179 +5104,8 @@ const SCENARIOS: Record<string, () => void> = {
   },
 
   /**
-   * Página Nexus com o servidor no ar: contas online e offline (umas marcadas),
-   * a saída com linhas, e os controles que um Nexus.lua cria. Só dados: marcar
-   * uma conta grava o `is_checked` como o backend gravaria.
-   */
-  nexus() {
-    const nexusAccounts = accounts.slice(0, 5).map((account, index) => ({
-      username: account.Username,
-      auto_execute: index === 0 ? 'print("hello from auto execute")' : "",
-      place_id: index < 3 ? 2753915549 : 0,
-      job_id: "",
-      relaunch_delay: 30,
-      auto_relaunch: index === 0,
-      is_checked: index < 2,
-      status: index < 3 ? "Online" : "",
-      in_game_job_id: index < 3 ? `8e2f6a10-4c1b-4d2e-9a7f-00000000000${index}` : "",
-    }));
-    const nexusLog = [
-      "[Nexus] Server started on port 5242",
-      `[Nexus] ${nexusAccounts[0]?.username} connected`,
-      `[Nexus] ${nexusAccounts[1]?.username} connected`,
-      `[Nexus] ${nexusAccounts[2]?.username} connected`,
-      `[${nexusAccounts[0]?.username}] Auto execute finished`,
-      `[${nexusAccounts[1]?.username}] teleport 2753915549`,
-    ];
-    const nexusElements = [
-      { name: "farm", element_type: "Button", content: "Start farm", size: null, margin: null, decimal_places: null, increment: null, value: "", is_newline: false },
-      { name: "stop", element_type: "Button", content: "Stop farm", size: null, margin: null, decimal_places: null, increment: null, value: "", is_newline: false },
-      { name: "delayLabel", element_type: "Label", content: "Delay", size: null, margin: null, decimal_places: null, increment: null, value: "", is_newline: false },
-      { name: "delay", element_type: "Numeric", content: "", size: [80, 24], margin: null, decimal_places: 0, increment: "1", value: "5", is_newline: false },
-      { name: "target", element_type: "TextBox", content: "", size: [140, 24], margin: null, decimal_places: null, increment: null, value: "Bank", is_newline: false },
-    ];
-    let nexusScripts = [
-      { id: "s1", name: "Auto farm", content: 'local player = game.Players.LocalPlayer\n-- farm the nearest node\nwhile task.wait(1) do\n  print("farming", player.Name)\nend' },
-      { id: "s2", name: "Anti AFK", content: "game:GetService(\"Players\").LocalPlayer.Idled:Connect(function() end)" },
-    ];
-    (nexusAccounts[0] as Record<string, unknown>).auto_scripts = ["s2"];
-    setInvokeHandler((cmd, args) => {
-      switch (cmd) {
-        case "get_nexus_scripts":
-          return nexusScripts;
-        case "save_nexus_script": {
-          const id = (args?.id as string | null) ?? `s${Date.now()}`;
-          const script = { id, name: String(args?.name ?? ""), content: String(args?.content ?? "") };
-          nexusScripts = nexusScripts.some((x) => x.id === id) ? nexusScripts.map((x) => (x.id === id ? script : x)) : [...nexusScripts, script];
-          return script;
-        }
-        case "delete_nexus_script":
-          nexusScripts = nexusScripts.filter((x) => x.id !== args?.id);
-          return null;
-        case "set_nexus_script_accounts": {
-          const wanted = new Set((args?.usernames as string[] | undefined) ?? []);
-          for (const account of nexusAccounts as Array<Record<string, unknown>>) {
-            const has = ((account.auto_scripts as string[] | undefined) ?? []).filter((x) => x !== args?.id);
-            account.auto_scripts = wanted.has(String(account.username)) ? [...has, String(args?.id)] : has;
-          }
-          return null;
-        }
-        case "get_nexus_status":
-          return { running: true, port: 5242, connected_count: 3 };
-        case "get_nexus_accounts":
-          // Cópias, como a IPC de verdade (JSON): devolver o próprio array, mexido no lugar, escondia mudanças da tela.
-          return nexusAccounts.map((account) => ({ ...account }));
-        case "get_nexus_elements":
-          return nexusElements;
-        case "get_nexus_log":
-          return nexusLog;
-        case "set_nexus_ticked": {
-          const ticked = new Set((args?.usernames as string[] | undefined) ?? []);
-          for (const account of nexusAccounts) account.is_checked = ticked.has(account.username);
-          return null;
-        }
-        case "update_nexus_account": {
-          const next = args.account as (typeof nexusAccounts)[number];
-          const index = nexusAccounts.findIndex((a) => a.username === next.username);
-          if (index >= 0) nexusAccounts[index] = next;
-          return null;
-        }
-        default:
-          return baseHandler(cmd, args);
-      }
-    });
-  },
-  /**
-   * Nexus do zero (o setup guiado, 01/12/2026): servidor desligado e lista vazia. Ligar, adicionar contas (uma,
-   * coladas ou todas) e salvar o Nexus.lua funcionam como no backend; uma conta "conecta" 4 s depois de o
-   * servidor ligar com alguém na lista, para o último passo se marcar sozinho. Limpa as marcas do setup guardadas
-   * no navegador, senão a página abre no Control.
-   */
-  "nexus-setup"() {
-    for (const key of ["multialt.nexus.scriptSaved", "multialt.nexus.connectedOnce"]) localStorage.removeItem(key);
-    let running = false;
-    let connectAt = 0;
-    const nexusAccounts: Array<{
-      username: string;
-      auto_execute: string;
-      place_id: number;
-      job_id: string;
-      relaunch_delay: number;
-      auto_relaunch: boolean;
-      is_checked: boolean;
-      status: string;
-      in_game_job_id: string;
-    }> = [];
-    const log: string[] = [];
-    setInvokeHandler((cmd, args) => {
-      if (running && nexusAccounts.length > 0 && connectAt === 0) connectAt = Date.now() + 4000;
-      if (connectAt && Date.now() >= connectAt && nexusAccounts[0] && nexusAccounts[0].status !== "Online") {
-        nexusAccounts[0].status = "Online";
-        log.push(`[Nexus] ${nexusAccounts[0].username} connected`);
-      }
-      const online = nexusAccounts.filter((a) => a.status === "Online").length;
-      switch (cmd) {
-        case "get_nexus_status":
-          return { running, port: running ? 5242 : null, connected_count: running ? online : 0 };
-        case "start_nexus_server":
-          running = true;
-          log.push("[Nexus] Server started on port 5242");
-          return 5242;
-        case "stop_nexus_server":
-          running = false;
-          connectAt = 0;
-          for (const account of nexusAccounts) account.status = "";
-          return null;
-        case "get_nexus_accounts":
-          // Cópias, como a IPC de verdade (JSON): devolver o próprio array, mexido no lugar, escondia mudanças da tela.
-          return nexusAccounts.map((account) => ({ ...account }));
-        case "get_nexus_elements":
-          return [];
-        case "get_nexus_log":
-          return log;
-        case "add_nexus_account": {
-          const username = String(args?.username ?? "");
-          if (nexusAccounts.some((a) => a.username === username)) throw new Error(`${username} is already in the control list`);
-          nexusAccounts.push({
-            username,
-            auto_execute: "",
-            place_id: 0,
-            job_id: "",
-            relaunch_delay: 30,
-            auto_relaunch: false,
-            is_checked: true,
-            status: "",
-            in_game_job_id: "",
-          });
-          return null;
-        }
-        case "remove_nexus_accounts": {
-          const names = new Set((args?.usernames as string[] | undefined) ?? []);
-          for (let i = nexusAccounts.length - 1; i >= 0; i--) if (names.has(nexusAccounts[i]!.username)) nexusAccounts.splice(i, 1);
-          return null;
-        }
-        case "set_nexus_ticked": {
-          const ticked = new Set((args?.usernames as string[] | undefined) ?? []);
-          for (const account of nexusAccounts) account.is_checked = ticked.has(account.username);
-          return null;
-        }
-        case "update_nexus_account": {
-          const next = args.account as (typeof nexusAccounts)[number];
-          const index = nexusAccounts.findIndex((a) => a.username === next.username);
-          if (index >= 0) nexusAccounts[index] = next;
-          return null;
-        }
-        case "export_nexus_lua":
-          return String.raw`C:\Users\Player\AppData\Local\MultiAlt\Nexus.lua`;
-        default:
-          return baseHandler(cmd, args);
-      }
-    });
-  },
-
-  /**
    * Página Web Server do zero: desligado, sem senha e sem permissão. Ligar e desligar respondem como o backend;
-   * `?wsfail=1` faz o Start falhar como na edição padrão (sem a feature), para ver o erro no primeiro passo.
+   * `?wsfail=1` faz o Start falhar como numa build sem a feature, para ver o erro no primeiro passo.
    */
   webserver() {
     localStorage.removeItem("multialt.webserver.addressCopied");
@@ -5340,45 +5121,6 @@ const SCENARIOS: Record<string, () => void> = {
         case "stop_web_server":
           running = false;
           return null;
-        default:
-          return baseHandler(cmd, args);
-      }
-    });
-  },
-  /**
-   * Settings › Versions com uma versão mantida de propósito (executor) e outra comum; o atalho "My executor needs a
-   * specific version" instala em 1,5 s e grava o padrão e o "manter" como o backend (01/12/2026).
-   */
-  "versions-executor"() {
-    const root = "C:/Users/Player/AppData/Local/MultiAlt/Versions/LIVE";
-    const versions: Array<Record<string, unknown>> = [
-      { channel: "LIVE", versionHash: "version-2c6fd5e09aaf4cfa", installPath: `${root}/version-2c6fd5e09aaf4cfa`, displayVersion: "0.701.0.7010714", userLabel: "Volt", keepOutdated: true },
-      { channel: "LIVE", versionHash: "version-0123456789abcdef", installPath: `${root}/version-0123456789abcdef`, displayVersion: "0.702.0.7020510", userLabel: null },
-    ];
-    setInvokeHandler(async (cmd, args) => {
-      switch (cmd) {
-        case "versions_list_installed":
-          return versions;
-        case "versions_set_keep_outdated": {
-          const found = versions.find((v) => `${v.channel}:${v.versionHash}` === args?.versionId);
-          if (found) found.keepOutdated = Boolean(args?.keep);
-          return null;
-        }
-        case "versions_set_default":
-          settings.Versions = { ...(settings.Versions ?? {}), DefaultVersion: String(args?.versionId ?? "") };
-          return null;
-        case "versions_install": {
-          await new Promise((resolve) => setTimeout(resolve, 1500));
-          const entry = {
-            channel: String(args?.channel),
-            versionHash: String(args?.versionHash),
-            installPath: `${root}/${String(args?.versionHash)}`,
-            displayVersion: null,
-            userLabel: String(args?.label ?? ""),
-          };
-          versions.push(entry);
-          return entry;
-        }
         default:
           return baseHandler(cmd, args);
       }

@@ -1,6 +1,7 @@
 // Publica os `latest.json` do updater no ramo órfão `update-manifests`: os
-// QUATRO canais (standard → stable e beta; full → stable-nexus-ws e
-// beta-nexus-ws) num commit só, num push só. O app consulta
+// QUATRO canais (stable, beta e os antigos stable-nexus-ws e beta-nexus-ws da
+// edição completa que saiu na 3.3.0), todos com o instalador da edição única,
+// num commit só, num push só. O app consulta
 // raw.githubusercontent.com/<repo>/update-manifests/<canal>/latest.json.
 //
 // Roda no fim da release, DEPOIS de a release ser publicada e de os
@@ -9,8 +10,8 @@
 // (`releases/download/<tag>/<arquivo>`), nunca as `untagged-...` do rascunho.
 //
 // Entradas: RELEASE_TAG, GITHUB_REPOSITORY e GH_TOKEN/GITHUB_TOKEN.
-// Opcionais: RELEASE_MANIFEST_STANDARD_PATH e RELEASE_MANIFEST_FULL_PATH (os
-// manifestos que o workflow guardou). Sem eles, cada edição é refeita só com o
+// Opcional: RELEASE_MANIFEST_STANDARD_PATH (o manifesto que o workflow
+// guardou). Sem ele, o manifesto é refeito só com o
 // que a release publicada guarda (a assinatura do MSI, `zz-*.sig`) — é assim
 // que se reescrevem os manifestos depois de uma falha, sem refazer a release:
 //   RELEASE_TAG=v3.0.1 GITHUB_REPOSITORY=<dono/nome> GH_TOKEN=<token> bun .github/scripts/generate-update-manifest.mjs
@@ -32,7 +33,7 @@ import {
 } from "./update-manifest-platforms.mjs";
 
 export const BRANCH = "update-manifests";
-export const EDITIONS = ["standard", "full"];
+export const EDITIONS = ["standard"];
 
 /** Comando de git sem eco de argumentos; a saída do próprio git aparece. */
 const git = (args, cwd) => execFileSync("git", args, { cwd, stdio: "inherit" });

@@ -34,9 +34,10 @@ describe("release blocks catalog", () => {
     expect(timesTable([{ id: "build-padrao", minutes: 9, conclusion: "success" }, { id: "meta", minutes: 1, conclusion: "success" }]).split("\n")).toHaveLength(2);
   });
 
-  it("every PRO edition has its own build, open, stack, check and scan", () => {
-    for (const edition of ["standard", "full"]) {
-      const suffix = edition === "standard" ? "padrao" : "completa";
+  it("the single PRO edition has its build, open, stack, check and scan, and no full-edition block is left", () => {
+    expect(RELEASE_BLOCKS.filter((b) => /completa/.test(b.id) || b.edition === "full")).toEqual([]);
+    for (const edition of ["standard"]) {
+      const suffix = "padrao";
       for (const kind of ["build", "abrir", "pilha", "canario", "scan"]) {
         const b = RELEASE_BLOCKS.find((x) => x.id === `${kind}-pro-${suffix}`);
         expect(b, `${kind}-pro-${suffix}`).toBeDefined();

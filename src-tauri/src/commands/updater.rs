@@ -12,22 +12,20 @@
 /// com a mais nova (ver `select_preferred_update`).
 const UPDATER_RELEASE_CHANNEL: &str = "beta";
 
+// Uma edição só desde a 3.3.0 (decisão do dono, 16/12/2026): a grátis e a PRO.
+// As instaladas até a 3.2.x consultam outros endereços (a antiga completa
+// `<canal>-nexus-ws`, a antiga PRO padrão `pro-standard`); eles continuam
+// entregando o instalador da edição única, pela publicação
+// (.github/scripts/update-manifest-platforms.mjs) e pelo servidor de licenças.
+// Lista congelada em `__contract__/fixtures/legacy_update_endpoints.json`.
+
+/// A PRO. Era a PRO completa até a 3.2.x e é o endereço que ela consulta.
 pub(crate) const PRO_FEATURE_CHANNEL: &str = "pro";
-/// PRO padrão.
-pub(crate) const PRO_STANDARD_FEATURE_CHANNEL: &str = "pro-standard";
+/// A grátis.
+pub(crate) const FREE_FEATURE_CHANNEL: &str = "standard";
 
 /// A edição deste binário, decidida na compilação.
-pub(crate) const RUNNING_FEATURE_CHANNEL: &str = if false {
-    if cfg!(feature = "full") {
-        PRO_FEATURE_CHANNEL
-    } else {
-        PRO_STANDARD_FEATURE_CHANNEL
-    }
-} else if cfg!(feature = "full") {
-    "nexus-ws"
-} else {
-    "standard"
-};
+pub(crate) const RUNNING_FEATURE_CHANNEL: &str = if false { PRO_FEATURE_CHANNEL } else { FREE_FEATURE_CHANNEL };
 
 /// Códigos que a tela traduz quando o canal PRO não pode ser lido.
 pub(crate) const LICENSE_ENDED: &str = "license_ended";
@@ -60,7 +58,7 @@ const PORTABLE_HEADER: &str = "X-MultiAlt-Portable";
 enum DownloadReason {
     /// A checagem de atualização de sempre.
     Update,
-    /// Troca entre as duas PRO (Settings › Updates › Edition) ou volta da grátis que usa o mesmo caminho.
+    /// A PRO reinstalada pelo "Update to PRO" (mesmo caminho da troca de edição de antes).
     EditionSwitch,
     /// "Update to PRO" de quem roda uma build grátis.
     UpgradeToPro,
@@ -88,7 +86,7 @@ fn portable_header_value(portable: bool) -> &'static str {
 const TEST_VERSIONS_SETTING: &str = "ReceiveTestVersions";
 
 fn is_pro_channel(channel: &str) -> bool {
-    channel == PRO_FEATURE_CHANNEL || channel == PRO_STANDARD_FEATURE_CHANNEL
+    channel == PRO_FEATURE_CHANNEL
 }
 
 /// Só a palavra `stable` (qualquer caixa, sem espaço em volta) é o stable.
@@ -97,13 +95,12 @@ fn normalize_updater_release_channel(raw: &str) -> &'static str {
     if wants_stable { "stable" } else { "beta" }
 }
 
-/// Vocabulário completo das edições, com os apelidos antigos.
+/// Vocabulário das edições, com os nomes antigos: as duas PRO de antes viram a
+/// PRO, e todo o resto (inclusive a antiga completa, `nexus-ws`) a grátis.
 fn normalize_updater_feature_channel(raw: &str) -> &'static str {
     match raw.to_ascii_lowercase().as_str() {
-        "pro" | "pro-full" | "pro-nexus-ws" => PRO_FEATURE_CHANNEL,
-        "pro-standard" => PRO_STANDARD_FEATURE_CHANNEL,
-        "nexus-ws" | "nexus" | "full" => "nexus-ws",
-        _ => "standard",
+        "pro" | "pro-standard" | "pro-full" | "pro-nexus-ws" => PRO_FEATURE_CHANNEL,
+        _ => FREE_FEATURE_CHANNEL,
     }
 }
 
@@ -112,21 +109,6 @@ fn effective_feature_channel(requested: &'static str, running: &'static str) -> 
         running
     } else {
         requested
-    }
-}
-
-/// Edição que o "Update to PRO" instala: a PRO pedida ou, sem pedido válido, a
-/// PRO do mesmo tamanho da instalada (ninguém ganha nem perde Nexus sem pedir).
-fn pro_upgrade_target(requested: Option<&str>, running: &str) -> &'static str {
-    if let Some(asked) = requested.map(normalize_updater_feature_channel) {
-        if is_pro_channel(asked) {
-            return asked;
-        }
-    }
-    if running == "nexus-ws" || running == PRO_FEATURE_CHANNEL {
-        PRO_FEATURE_CHANNEL
-    } else {
-        PRO_STANDARD_FEATURE_CHANNEL
     }
 }
 
@@ -209,8 +191,6 @@ fn update_endpoint(release_channel: &str, feature_channel: &str) -> Result<reqwe
             crate::license::client::LICENSE_API_BASE.trim_end_matches('/'),
             feature_channel
         )
-    } else if feature_channel == "nexus-ws" {
-        format!("{FREE_MANIFEST_ROOT}/{release_channel}-nexus-ws/latest.json")
     } else {
         format!("{FREE_MANIFEST_ROOT}/{release_channel}/latest.json")
     };
@@ -319,14 +299,18 @@ fn select_preferred_update(primary: Option<PendingUpdate>, fallback: Option<Pend
     let (Some(main), Some(spare)) = (&primary, &fallback) else {
         return primary.or(fallback);
     };
-    let spare_is_newer = match (parse_semver(&main.0.version), parse_semver(&spare.0.version)) {
-        (Some(main_version), Some(spare_version)) => spare_version > main_version,
-        _ => false,
-    };
-    if spare_is_newer {
+    if spare_is_newer(&main.0.version, &spare.0.version) {
         fallback
     } else {
         primary
+    }
+}
+
+/// O `stable` de reserva só vence com as duas versões legíveis e a dele maior.
+fn spare_is_newer(main: &str, spare: &str) -> bool {
+    match (parse_semver(main), parse_semver(spare)) {
+        (Some(main_version), Some(spare_version)) => spare_version > main_version,
+        _ => false,
     }
 }
 
@@ -626,21 +610,20 @@ fn install_pending_update(runtime: &UpdaterRuntimeState) -> Result<(), String> {
     })
 }
 
-/// "Update to PRO" (página Plans) e a troca entre as duas PRO (Settings ›
-/// Updates › Edition). Contas, settings e a pasta de dados ficam.
+/// "Update to PRO" (página Plans): instala a PRO. Contas, settings e a pasta de
+/// dados ficam.
 #[tauri::command]
 async fn license_upgrade_to_pro(
     handle: tauri::AppHandle,
     runtime: tauri::State<'_, UpdaterRuntimeState>,
-    edition: Option<String>,
 ) -> Result<(), String> {
     if license_access_after_refresh(upgrade_license_access).await != ProChannelAccess::Check {
         return Err(LICENSE_REQUIRED.to_string());
     }
-    let target = pro_upgrade_target(edition.as_deref(), RUNNING_FEATURE_CHANNEL);
-    // Vindo da grátis, nunca uma versão de teste; entre as duas PRO, segue a opção.
+    let target = PRO_FEATURE_CHANNEL;
+    // Vindo da grátis, nunca uma versão de teste; na PRO, segue a opção.
     let test_versions = test_versions_wanted(RUNNING_FEATURE_CHANNEL, receive_test_versions_setting(&handle).as_deref());
-    // Quem roda uma build grátis e clica em "Update to PRO" é outro caso de quem troca de edição entre as duas PRO.
+    // Quem roda uma build grátis e clica em "Update to PRO" é outro caso de quem já está na PRO.
     let reason = if is_pro_channel(RUNNING_FEATURE_CHANNEL) { DownloadReason::EditionSwitch } else { DownloadReason::UpgradeToPro };
     let found = pro_build_result(check_with_test_fallback(&handle, "stable", target, true, test_versions, reason).await)?;
 
@@ -700,14 +683,14 @@ mod pro_beta_updater_tests {
 
     #[test]
     fn only_a_pro_build_asks_for_test_versions_and_the_option_starts_on() {
-        for pro in [PRO_FEATURE_CHANNEL, PRO_STANDARD_FEATURE_CHANNEL] {
+        for pro in [PRO_FEATURE_CHANNEL] {
             assert!(test_versions_wanted(pro, None), "{pro}");
             assert!(test_versions_wanted(pro, Some("true")));
             assert!(test_versions_wanted(pro, Some("")));
             assert!(!test_versions_wanted(pro, Some("false")));
             assert!(!test_versions_wanted(pro, Some(" FALSE ")));
         }
-        for free in ["standard", "nexus-ws"] {
+        for free in [FREE_FEATURE_CHANNEL] {
             assert!(!test_versions_wanted(free, None), "{free}");
             assert!(!test_versions_wanted(free, Some("true")));
         }
@@ -739,7 +722,7 @@ mod pro_beta_updater_tests {
 
     #[test]
     fn the_stable_of_a_test_version_reaches_the_tester_without_a_downgrade() {
-        let pro = PRO_STANDARD_FEATURE_CHANNEL;
+        let pro = PRO_FEATURE_CHANNEL;
         for test in [true, false] {
             assert!(offered_on_channel(&v("3.1.0-beta.2"), &v("3.1.0"), pro, pro, false, test), "{test}");
             assert!(offered_on_channel(&v("3.1.0-beta.2"), &v("3.2.0"), pro, pro, false, test));
@@ -769,9 +752,9 @@ mod pro_beta_updater_tests {
         assert_eq!(DownloadReason::UpgradeToPro.as_header(), "upgrade_to_pro");
         assert_eq!(portable_header_value(true), "1");
         assert_eq!(portable_header_value(false), "0");
-        // A edição de origem é o canal da própria build: o servidor conhece estes quatro.
-        for channel in [PRO_FEATURE_CHANNEL, PRO_STANDARD_FEATURE_CHANNEL, RUNNING_FEATURE_CHANNEL] {
-            assert!(["standard", "nexus-ws", "pro", "pro-standard"].contains(&channel), "{channel}");
+        // A edição de origem é o canal da própria build: o servidor conhece estes nomes.
+        for channel in [PRO_FEATURE_CHANNEL, FREE_FEATURE_CHANNEL, RUNNING_FEATURE_CHANNEL] {
+            assert!(["standard", "pro"].contains(&channel), "{channel}");
         }
     }
 
@@ -786,22 +769,13 @@ mod pro_beta_updater_tests {
 mod update_to_free_tests {
     use super::*;
 
-    const NEXUS: Option<&'static str> = Some("nexus-ws");
-    const STANDARD: Option<&'static str> = Some("standard");
+    const FREE: Option<&'static str> = Some(FREE_FEATURE_CHANNEL);
 
     #[test]
-    fn a_keyless_pro_build_checks_the_free_twin_channel() {
+    fn a_keyless_pro_build_checks_the_free_channel() {
         for allow in [true, false] {
-            assert_eq!(update_check_plan(PRO_FEATURE_CHANNEL, allow, ProChannelAccess::LicenseEnded, NEXUS), Ok(("nexus-ws", false)));
-            assert_eq!(update_check_plan(PRO_FEATURE_CHANNEL, allow, ProChannelAccess::LicenseRequired, NEXUS), Ok(("nexus-ws", false)));
-            assert_eq!(
-                update_check_plan(PRO_STANDARD_FEATURE_CHANNEL, allow, ProChannelAccess::LicenseEnded, STANDARD),
-                Ok(("standard", false))
-            );
-            assert_eq!(
-                update_check_plan(PRO_STANDARD_FEATURE_CHANNEL, allow, ProChannelAccess::LicenseRequired, STANDARD),
-                Ok(("standard", false))
-            );
+            assert_eq!(update_check_plan(PRO_FEATURE_CHANNEL, allow, ProChannelAccess::LicenseEnded, FREE), Ok(("standard", false)));
+            assert_eq!(update_check_plan(PRO_FEATURE_CHANNEL, allow, ProChannelAccess::LicenseRequired, FREE), Ok(("standard", false)));
         }
     }
 
@@ -812,26 +786,19 @@ mod update_to_free_tests {
         for state in ["active", "update_needed", "refresh_needed"] {
             let access = pro_channel_access(state);
             for allow in [true, false] {
-                assert_eq!(update_check_plan(PRO_FEATURE_CHANNEL, allow, access, NEXUS), Ok((PRO_FEATURE_CHANNEL, allow)), "{state}");
-                assert_eq!(
-                    update_check_plan(PRO_STANDARD_FEATURE_CHANNEL, allow, access, STANDARD),
-                    Ok((PRO_STANDARD_FEATURE_CHANNEL, allow)),
-                    "{state}"
-                );
+                assert_eq!(update_check_plan(PRO_FEATURE_CHANNEL, allow, access, FREE), Ok((PRO_FEATURE_CHANNEL, allow)), "{state}");
             }
         }
         for state in ["expired", "none", "invalid", "blocked"] {
-            assert!(update_check_plan(PRO_FEATURE_CHANNEL, false, pro_channel_access(state), NEXUS).is_ok_and(|(c, _)| c == "nexus-ws"));
+            assert!(update_check_plan(PRO_FEATURE_CHANNEL, false, pro_channel_access(state), FREE).is_ok_and(|(c, _)| c == "standard"));
         }
     }
 
     #[test]
     fn a_free_build_check_does_not_change() {
-        for free in ["standard", "nexus-ws"] {
-            for access in [ProChannelAccess::Check, ProChannelAccess::LicenseEnded, ProChannelAccess::LicenseRequired] {
-                assert_eq!(update_check_plan(free, true, access, None), Ok((free, true)));
-                assert_eq!(update_check_plan(free, false, access, None), Ok((free, false)));
-            }
+        for access in [ProChannelAccess::Check, ProChannelAccess::LicenseEnded, ProChannelAccess::LicenseRequired] {
+            assert_eq!(update_check_plan(FREE_FEATURE_CHANNEL, true, access, None), Ok((FREE_FEATURE_CHANNEL, true)));
+            assert_eq!(update_check_plan(FREE_FEATURE_CHANNEL, false, access, None), Ok((FREE_FEATURE_CHANNEL, false)));
         }
     }
 
@@ -843,22 +810,125 @@ mod update_to_free_tests {
         assert_eq!(update_check_plan(PRO_FEATURE_CHANNEL, true, ProChannelAccess::LicenseRequired, None), Err(LICENSE_REQUIRED));
         // Um "gêmeo" PRO nunca vale: a checagem só troca para uma grátis.
         assert_eq!(
-            update_check_plan(PRO_FEATURE_CHANNEL, false, ProChannelAccess::LicenseEnded, Some(PRO_STANDARD_FEATURE_CHANNEL)),
+            update_check_plan(PRO_FEATURE_CHANNEL, false, ProChannelAccess::LicenseEnded, Some(PRO_FEATURE_CHANNEL)),
             Err(LICENSE_ENDED)
         );
     }
 
-    /// Só versão mais nova: a mesma é troca de edição (Settings › Updates ›
-    /// Edition), a mais velha nunca.
+    /// Só versão mais nova: a mesma é troca de edição, a mais velha nunca.
     #[test]
     fn only_a_newer_free_version_is_offered() {
         let v = |raw: &str| semver::Version::parse(raw).unwrap();
-        let (free, allow) = update_check_plan(PRO_FEATURE_CHANNEL, true, ProChannelAccess::LicenseEnded, NEXUS).unwrap();
-        for running in [PRO_FEATURE_CHANNEL, PRO_STANDARD_FEATURE_CHANNEL] {
-            assert!(!offered_on_channel(&v("3.0.0"), &v("3.0.0"), running, free, allow, false), "same version");
-            assert!(offered_on_channel(&v("3.0.0"), &v("3.0.1"), running, free, allow, false), "newer");
-            assert!(!offered_on_channel(&v("3.0.0"), &v("2.9.9"), running, free, allow, false), "older");
+        let (free, allow) = update_check_plan(PRO_FEATURE_CHANNEL, true, ProChannelAccess::LicenseEnded, FREE).unwrap();
+        assert!(!offered_on_channel(&v("3.0.0"), &v("3.0.0"), PRO_FEATURE_CHANNEL, free, allow, false), "same version");
+        assert!(offered_on_channel(&v("3.0.0"), &v("3.0.1"), PRO_FEATURE_CHANNEL, free, allow, false), "newer");
+        assert!(!offered_on_channel(&v("3.0.0"), &v("2.9.9"), PRO_FEATURE_CHANNEL, free, allow, false), "older");
+    }
+}
+
+/// Uma edição só (3.3.0, decisão do dono de 16/12/2026): toda instalada, de
+/// qualquer edição e canal, chega à edição única pelo endereço que já consulta,
+/// e o app novo só consulta os canais da edição única. Os endereços antigos
+/// estão congelados em `__contract__/fixtures/legacy_update_endpoints.json`
+/// (os testes da publicação e do servidor leem o mesmo arquivo).
+#[cfg(test)]
+mod single_edition_migration_tests {
+    use super::*;
+
+    const LEGACY: &str = include_str!("__contract__/fixtures/legacy_update_endpoints.json");
+
+    struct Installed {
+        edition: String,
+        release: String,
+        url: String,
+    }
+
+    fn installed() -> Vec<Installed> {
+        let doc: serde_json::Value = serde_json::from_str(LEGACY).expect("legacy fixture is JSON");
+        doc["installed"]
+            .as_array()
+            .expect("installed list")
+            .iter()
+            .map(|e| Installed {
+                edition: e["edition"].as_str().unwrap().to_string(),
+                release: e["release"].as_str().unwrap().to_string(),
+                url: e["url"].as_str().unwrap().to_string(),
+            })
+            .collect()
+    }
+
+    fn v(raw: &str) -> semver::Version {
+        semver::Version::parse(raw).unwrap()
+    }
+
+    #[test]
+    fn the_matrix_covers_every_installed_edition_on_both_release_channels() {
+        let all = installed();
+        for edition in ["standard", "nexus-ws", "pro", "pro-standard"] {
+            for release in ["stable", "beta"] {
+                assert_eq!(all.iter().filter(|i| i.edition == edition && i.release == release).count(), 1, "{edition} × {release}");
+            }
         }
+    }
+
+    /// O código antigo é fixo: com o manifesto do endereço dele em 3.3.0, a
+    /// regra de oferta (a mesma desde a 2.x) oferece a 3.3.0 na checagem
+    /// automática, sem pedido de troca de edição.
+    #[test]
+    fn every_old_install_is_offered_the_single_edition_from_its_own_address() {
+        for old in ["3.0.0", "3.1.0", "3.2.1", "3.2.1-beta.1"] {
+            for i in installed() {
+                let running = i.edition.as_str();
+                // Na PRO o trilho beta é o das versões de teste (cabeçalho ligado).
+                let test_versions = i.release == "beta";
+                assert!(
+                    offered_on_channel(&v(old), &v("3.3.0"), running, running, false, test_versions),
+                    "{old} {running} {}",
+                    i.release
+                );
+            }
+        }
+    }
+
+    /// O `beta` também lê o `stable`: com os dois em 3.3.0, fica a 3.3.0.
+    #[test]
+    fn beta_and_stable_on_the_same_version_still_offer_it() {
+        assert!(!spare_is_newer("3.3.0", "3.3.0"));
+        assert!(spare_is_newer("3.2.1", "3.3.0"));
+        assert!(!spare_is_newer("3.3.0", "3.2.1"));
+    }
+
+    #[test]
+    fn the_new_app_consults_only_the_single_edition_channels() {
+        assert!(["standard", "pro"].contains(&RUNNING_FEATURE_CHANNEL), "{RUNNING_FEATURE_CHANNEL}");
+        let legacy = installed();
+        // Uma setting antiga (INI) pode pedir qualquer nome velho de edição.
+        let asked = ["", "standard", "nexus-ws", "nexus", "full", "Full", "pro", "pro-standard", "pro-full", "pro-nexus-ws", "lixo"];
+        for raw in asked {
+            let edition = effective_feature_channel(normalize_updater_feature_channel(raw), RUNNING_FEATURE_CHANNEL);
+            assert!(["standard", "pro"].contains(&edition), "{raw:?} -> {edition}");
+            for release in ["stable", "beta"] {
+                let url = update_endpoint(release, edition).unwrap().to_string();
+                assert!(!url.contains("nexus-ws") && !url.contains("pro-standard"), "{raw:?}: {url}");
+                // E o endereço é um dos que as instaladas já consultam.
+                assert!(legacy.iter().any(|i| i.url == url), "{raw:?}: {url}");
+            }
+        }
+        for free in ["", "standard", "nexus-ws", "nexus", "full", "lixo"] {
+            assert_eq!(normalize_updater_feature_channel(free), "standard", "{free:?}");
+        }
+        for pro in ["pro", "PRO", "pro-standard", "pro-full", "pro-nexus-ws"] {
+            assert_eq!(normalize_updater_feature_channel(pro), PRO_FEATURE_CHANNEL, "{pro:?}");
+        }
+        assert_eq!(PRO_FEATURE_CHANNEL, "pro");
+    }
+
+    /// "Update to PRO" e a volta para a grátis só têm um destino cada.
+    #[test]
+    fn upgrade_and_downgrade_have_a_single_target() {
+        assert_eq!(normalize_updater_feature_channel(RUNNING_FEATURE_CHANNEL), RUNNING_FEATURE_CHANNEL);
+        assert_eq!(update_check_plan(PRO_FEATURE_CHANNEL, false, ProChannelAccess::LicenseEnded, Some(FREE_FEATURE_CHANNEL)), Ok(("standard", false)));
+        assert_eq!(FREE_FEATURE_CHANNEL, "standard");
     }
 }
 

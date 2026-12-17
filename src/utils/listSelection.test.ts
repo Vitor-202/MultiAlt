@@ -110,7 +110,7 @@ describe("startsOnOtherControl", () => {
   });
 });
 
-/** A regra da lista principal de contas, para as listas em que clicar na linha a escolhe (Nexus › Control). */
+/** A regra da lista principal de contas, para as listas em que clicar na linha a escolhe. */
 describe("selectWithModifiers", () => {
   it("a plain click keeps only the clicked row and makes it the anchor", () => {
     expect(selectWithModifiers(order, [10, 30], 10, 40)).toEqual({ selected: [40], anchor: 40 });

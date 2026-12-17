@@ -32,7 +32,7 @@ const RESULTS: AccountCheckSummary["results"] = [
 
 // Fim do ban no futuro distante, em horário local, para a legenda ser "Banned until 12/10".
 const MODERATION = new Map<number, ModerationStatus>([
-  [2, { state: "banned", until: "2099-10-12T12:00:00", note: "Exploiting", punishment: "Ban 7 Days" }],
+  [2, { state: "banned", until: "2099-10-12T12:00:00", note: "Harassment", punishment: "Ban 7 Days" }],
   [4, { state: "warned", until: null, note: null, punishment: "Warn" }],
   [6, { state: "terminated", until: null, note: null, punishment: "Delete" }],
 ]);
@@ -88,7 +88,7 @@ describe("AccountCheckResultsDialog", () => {
     renderDialog();
     const banned = screen.getByTestId("check-row-2");
     expect(within(banned).getByText(/^Banned until 12\/10/)).toBeInTheDocument();
-    expect(within(banned).getByText("Moderator note: Exploiting")).toBeInTheDocument();
+    expect(within(banned).getByText("Moderator note: Harassment")).toBeInTheDocument();
     expect(within(screen.getByTestId("check-row-6")).getByText("Terminated")).toBeInTheDocument();
     // Conta boa não ganha linha de detalhe.
     expect(within(screen.getByTestId("check-row-1")).queryByText(/Moderator note/)).toBeNull();

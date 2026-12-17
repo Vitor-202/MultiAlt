@@ -13,20 +13,12 @@ export function buildReleaseBody({ kind, channel, tag, version, owner, repo, pub
     "<details>",
     "<summary>Other files</summary>",
     "",
-    "- `MultiAlt-Full-Setup.msi`: the full installer (below).",
     "- `zz-…sig`: signatures for the auto-updater. You don't need them.",
   ];
   if (publishPortable) {
     otherFiles.push(`- \`MultiAlt_${version}_x64_portable.exe\`: runs without installing, but does not update itself.`);
   }
   otherFiles.push("", "</details>");
-
-  const fullInstaller = [
-    "",
-    "### Full installer",
-    "",
-    `\`MultiAlt-Full-Setup.msi\` has every feature, including extra Windows integrations (window and audio control, local Web API, Nexus). It updates itself to the next full version. For everyday use, most people should use \`MultiAlt-Setup.msi\`.`,
-  ];
 
   const download = [
     "## Download",
@@ -38,7 +30,6 @@ export function buildReleaseBody({ kind, channel, tag, version, owner, repo, pub
     "- Your accounts and settings stay where they are.",
     "",
     ...otherFiles,
-    ...fullInstaller,
   ];
 
   const changesBlock = whatsNew

@@ -314,7 +314,7 @@ fn versions_set_label(
     Ok(())
 }
 
-/// "Manter esta versão": abre mesmo velha, sem perguntar, no launch e no Auto Rejoin (executor que só roda nela;
+/// "Manter esta versão": abre mesmo velha, sem perguntar, no launch e no Auto Rejoin (ferramenta que só roda nela;
 /// 01/12/2026). `keep = false` desfaz (Settings › Versions).
 #[tauri::command]
 fn versions_set_keep_outdated(

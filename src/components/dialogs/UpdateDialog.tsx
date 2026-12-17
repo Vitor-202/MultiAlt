@@ -322,9 +322,7 @@ export function UpdateDialog() {
     phase === "installing"
       ? t("Updating MultiAlt")
       : updateInfo.autoInstall
-        ? updateInfo.featureChannel === "nexus-ws"
-          ? t("Getting the complete edition")
-          : t("Switching to the standard edition")
+        ? t("Updating MultiAlt")
         : track === "test"
           ? t("Test version available")
           : track === "stable-of-test"

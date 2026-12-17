@@ -95,7 +95,7 @@ pub struct VersionEntry {
     pub last_launched_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub user_label: Option<String>,
-    /// A pessoa mantém esta versão de propósito, mesmo velha (o executor dela só roda nela; cliente PRO com o Volt,
+    /// A pessoa mantém esta versão de propósito, mesmo velha (a ferramenta dela só roda nela; cliente PRO,
     /// 01/12/2026): o launch e o Auto Rejoin abrem sem perguntar. Só vai para o arquivo quando ligado.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keep_outdated: bool,

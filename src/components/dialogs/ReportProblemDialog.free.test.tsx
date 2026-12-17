@@ -39,7 +39,6 @@ beforeEach(() => {
   writeText = vi.fn(async () => undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   setInvokeMap({
-    get_nexus_accounts: [],
     get_problem_report: reportProblemFixture(undefined, true),
     save_problem_report: SAVED,
   });
@@ -98,7 +97,7 @@ describe("Report a problem in the free build", () => {
   it("the preview leaves out saved account names and ids, exactly as the file does", async () => {
     const data = reportProblemFixture(undefined, true);
     data.drops[0].message = "alpha (10) was kicked";
-    setInvokeMap({ get_nexus_accounts: [], get_problem_report: data, save_problem_report: SAVED });
+    setInvokeMap({ get_problem_report: data, save_problem_report: SAVED });
     renderFree();
     await userEvent.click(screen.getByTestId("report-problem-button"));
     const dialog = await screen.findByTestId("report-problem-dialog");
@@ -110,7 +109,6 @@ describe("Report a problem in the free build", () => {
 
   it("when saving fails, it says why and offers copying the same text as plan B", async () => {
     setInvokeMap({
-      get_nexus_accounts: [],
       get_problem_report: reportProblemFixture(undefined, true),
       save_problem_report: () => {
         throw "disk full";
@@ -153,7 +151,6 @@ describe("Roblox logs in Report a problem", () => {
 
   it("saves the cleaned logs by default, names the file and opens its folder", async () => {
     setInvokeMap({
-      get_nexus_accounts: [],
       get_problem_report: reportProblemFixture(undefined, true),
       save_problem_report: SAVED,
       export_roblox_logs: { path: ZIP, files: 4 },
@@ -174,7 +171,6 @@ describe("Roblox logs in Report a problem", () => {
 
   it("with the cleaning off it asks for the raw logs and warns what the file has", async () => {
     setInvokeMap({
-      get_nexus_accounts: [],
       get_problem_report: reportProblemFixture(undefined, true),
       save_problem_report: SAVED,
       export_roblox_logs: { path: ZIP, files: 1 },
@@ -188,7 +184,6 @@ describe("Roblox logs in Report a problem", () => {
 
   it("says why when there is nothing to save", async () => {
     setInvokeMap({
-      get_nexus_accounts: [],
       get_problem_report: reportProblemFixture(undefined, true),
       save_problem_report: SAVED,
       export_roblox_logs: () => {

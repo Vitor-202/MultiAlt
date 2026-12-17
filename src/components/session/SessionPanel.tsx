@@ -45,7 +45,6 @@ import {
   type ReconnectChoice,
 } from "../../utils/autoReconnect";
 import { isAccountModeratedError } from "../../utils/robloxErrors";
-import { useNexusAutoRelaunch } from "../../hooks/useNexusAutoRelaunch";
 // Progresso do Make Friends: grátis desde 03/12/2026.
 import { FriendLinkPanel } from "./FriendLinkPanel";
 import { useCurrentSessions } from "../../hooks/useCurrentSessions";
@@ -324,10 +323,9 @@ export function SessionPanel({
 
   // Reconexão automática por conta (commands/reconnect.rs lê o log do Roblox,
   // então só no Windows). O campo da conta manda; sem ele, o padrão
-  // `General.AutoReconnect`; o AutoRelaunch do Nexus liga por cima.
+  // `General.AutoReconnect`.
   const isWindows = runsOnWindows(store.platformCapabilities ?? null);
   const reconnectDefault = store.settings?.General?.AutoReconnect === "true";
-  const nexusRelaunch = useNexusAutoRelaunch(isWindows, runningIds.join(","));
   // Jogo e início da sessão de cada conta (o mesmo do histórico). Só no
   // Windows: é lá que o log do Roblox é lido.
   const sessions = useCurrentSessions(isWindows, runningIds.join(","));
@@ -376,10 +374,9 @@ export function SessionPanel({
   function choiceFor(userId: number): ReconnectChoice | null {
     const account = store.accounts.find((a) => a.UserID === userId);
     if (!account) return null;
-    const nexusForced = nexusRelaunch.has((account.Username ?? "").toLowerCase());
     // O padrão da conta é o do grupo dela, se tiver (padrões por grupo).
     const grouped = reconnectDefaultFor(store.settings?.General?.[GROUP_DEFAULTS_KEY], account.Group, reconnectDefault);
-    return reconnectChoice(account.Fields, grouped.value, nexusForced);
+    return reconnectChoice(account.Fields, grouped.value);
   }
 
   /**

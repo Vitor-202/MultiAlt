@@ -17,7 +17,6 @@ import {
 } from "../../avatarBuilder";
 import { ENABLE_AVATAR_BATCH } from "../../featureFlags";
 import { BuildTab } from "./avatars/BuildTab";
-import { CompleteEditionCard } from "./avatars/CompleteEditionCard";
 import { DistributeTab } from "./avatars/DistributeTab";
 import { IDLE_BATCH, type AvatarBatchSnapshot } from "./avatars/shared";
 import { useAvatarDraft } from "./avatars/useAvatarDraft";
@@ -35,9 +34,9 @@ type Tab = "build" | "distribute";
  * evento `avatar-batch-state` — a tela pode fechar e reabrir no meio que retoma
  * de onde está (`get_avatar_batch_state`).
  *
- * O lote só existe na edição completa (`ENABLE_AVATAR_BATCH`). Na padrão a aba
- * Distribute continua, mas mostra o cartão que leva à edição completa
- * (`CompleteEditionCard`) e o estado do lote nem é consultado.
+ * O lote anda com `ENABLE_AVATAR_BATCH` (feature Rust `avatar-batch`, no
+ * `standard` da edição única desde a 3.3.0). Numa build sem ele a aba
+ * Distribute não aparece e o estado do lote nem é consultado.
  */
 /** Mapa vazio estável: as fotos das contas quando os nomes estão ocultos. */
 const NO_AVATARS: Map<number, string> = new Map();
@@ -321,7 +320,9 @@ export function AvatarsPage({ active, onLeave }: { active: boolean; onLeave: () 
     <div role="tablist" aria-label={t("Avatars")} className="flex items-center gap-1 -mb-px">
       {[
         { id: "build" as const, label: t("Build"), icon: <Shirt size={14} strokeWidth={1.75} /> },
-        { id: "distribute" as const, label: t("Distribute"), icon: <Users size={14} strokeWidth={1.75} /> },
+        ...(ENABLE_AVATAR_BATCH
+          ? [{ id: "distribute" as const, label: t("Distribute"), icon: <Users size={14} strokeWidth={1.75} /> }]
+          : []),
       ].map((item) => {
         const selected = tab === item.id;
         return (
@@ -385,9 +386,7 @@ export function AvatarsPage({ active, onLeave }: { active: boolean; onLeave: () 
           onSave={() => void handleSave()}
           onDelete={(avatar) => void handleDelete(avatar)}
         />
-      ) : !ENABLE_AVATAR_BATCH ? (
-        <CompleteEditionCard />
-      ) : (
+      ) : !ENABLE_AVATAR_BATCH ? null : (
         <DistributeTab
           saved={saved}
           savedLoading={savedLoading}

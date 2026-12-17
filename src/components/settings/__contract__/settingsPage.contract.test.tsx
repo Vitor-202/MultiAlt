@@ -59,7 +59,6 @@ function handler(cmd: string): unknown {
       return stored;
     case "get_web_server_status":
       return { running: false, port: 0 };
-    case "isolation_list_adapters":
     case "versions_list_installed":
     case "list_backups":
       return [];

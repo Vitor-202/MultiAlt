@@ -161,7 +161,7 @@ pub enum MultiRobloxOutcome {
     /// O caminho antigo do `Ok(false)`: quem segura o mutex não deu para
     /// destravar (RAM legado, outra ferramenta, ou cliente sem Event a fechar).
     Blocked,
-    /// Outro programa (um executor como o Real, outra ferramenta de várias
+    /// Outro programa (como o Real, outra ferramenta de várias
     /// instâncias) segura o `ROBLOX_singletonMutex` e nenhum cliente está
     /// aberto: o próximo cliente já sobe sem o modo instância única. Segue
     /// como `Enabled`, sem fechar nada.
@@ -173,7 +173,7 @@ pub enum MultiRobloxOutcome {
     /// A trava continua de pé porque **outro programa** (não um cliente) a
     /// segura. `programs` = os executáveis, para a mensagem.
     EventHeldByProgram { programs: String },
-    /// Outro programa (Fishtrap, executor) segura a trava, mas **nenhum
+    /// Outro programa (Fishtrap, Real) segura a trava, mas **nenhum
     /// cliente do Roblox** a segura mais: o sinal do cliente novo não fecha
     /// ninguém. Segue como `Enabled` e avisa (`multi_roblox_notice`).
     EnabledDespiteProgram { programs: String },
@@ -313,9 +313,9 @@ fn holder_may_be_roblox_client(program: &str) -> bool {
 /// lista que segura o Event. Fora isso, entra:
 ///
 /// - nenhum cliente do Roblox aberto → não há conta para fechar, seja quem for
-///   que segure o mutex ou o Event (executor como o Real);
+///   que segure o mutex ou o Event (como o Real);
 /// - clientes abertos e destravados, Event ainda de pé → quem segura é outro
-///   programa (Fishtrap, executor): o sinal do cliente novo não chega a conta
+///   programa (Fishtrap, Real): o sinal do cliente novo não chega a conta
 ///   nenhuma. Entra mesmo sem conseguir descobrir o nome do programa.
 ///
 /// Até 23/10/2026 o "entra" dependia de achar o nome de quem segurava; sem ele,
@@ -420,7 +420,7 @@ pub fn enable_multi_roblox_checked() -> Result<MultiRobloxOutcome, String> {
         named_event_exists(ROBLOX_SINGLETON_EVENT),
         singleton_reservation_held(),
     );
-    // Ainda de pé depois dos clientes: outro programa (Fishtrap, executor)
+    // Ainda de pé depois dos clientes: outro programa (Fishtrap, Real)
     // segura o nome. O app só diz quem é, para a pessoa fechar.
     let foreign_programs: Vec<String> = if event_blocks {
         find_foreign_roblox_singleton_holders()
@@ -1358,7 +1358,7 @@ mod multi_roblox_decision_tests {
 
     #[test]
     #[ignore]
-    fn real_singleton_scenario_executor_holds_mutex_and_event_with_no_client() {
+    fn real_singleton_scenario_third_party_program_holds_mutex_and_event_with_no_client() {
         assert!(find_roblox_pids_all().is_empty(), "close every Roblox client first");
         release_multi_roblox_handle();
         let _real = hold(
@@ -1558,7 +1558,7 @@ mod multi_roblox_decision_tests {
         assert_eq!(multi_roblox_outcome(false, 0, false, true, 0), MultiRobloxOutcome::Blocked);
     }
 
-    // Relato (ticket, 21/10/2026): com o executor "Real" aberto, todo launch
+    // Relato (ticket, 21/10/2026): com o programa "Real" aberto, todo launch
     // dava "Could not acquire the Roblox singleton mutex". O Real segura o
     // mutex para ter várias instâncias ele mesmo; com outro programa dono do
     // mutex e nenhum cliente aberto, o próximo cliente já sobe sem o modo

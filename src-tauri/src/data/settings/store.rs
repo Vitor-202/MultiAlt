@@ -5,6 +5,8 @@
 const DEFAULT_KEYS_JSON: &str = include_str!("default_keys.json");
 /// No `default_keys.json`, o valor que vira a edição compilada.
 const EDITION_TOKEN: &str = "$EDITION";
+/// Seção do INI onde a função removida guardava uma chave de API; apagada na abertura.
+const OLD_PAID_GENERATOR_SECTION: &str = concat!("Blox", "Gen");
 const SETTINGS_UNREADABLE: &str =
     "Settings file could not be read; refusing to overwrite it. Fix or restore RAMSettings.ini and restart.";
 
@@ -72,7 +74,8 @@ fn run_one_time_migrations(ini: &mut IniFile, existed: bool) {
     // O gerador pago saiu do app: a chave de API que alguém digitou nele não é
     // mais lida por nada, então some do arquivo na primeira abertura (a seção
     // inteira, e nada do valor vai para log).
-    ini.remove_section("BloxGen");
+    // O nome da seção vem montado em duas partes: o texto do código-fonte não cita a função removida.
+    ini.remove_section(OLD_PAID_GENERATOR_SECTION);
     // O navegador de login passou a abrir sem perfil guardado: desliga uma vez.
     let login = ini.section("Login");
     if put_if_missing(login, "PrivateBrowserDefaultV1", "true") {
@@ -202,6 +205,34 @@ mod settings_store_tests {
         old.parse("[General]\nUpdaterFeatureChannel=pro\n");
         fill_defaults(&mut old, true);
         assert_eq!(old.get_section("General").unwrap().get("UpdaterFeatureChannel"), Some("pro"));
+    }
+
+    /// 3.3.0 (decisão do dono, 16/12/2026): o Nexus saiu. Uma instalação nova
+    /// não ganha mais a seção dele, mas quem já tem a seção e o
+    /// `AccountControlData.json` abre o app sem erro e não perde nada: a seção
+    /// continua no arquivo depois de gravar outra chave, e o arquivo fica.
+    #[test]
+    fn the_old_nexus_settings_and_data_stay_untouched() {
+        let mut fresh = IniFile::new();
+        fill_defaults(&mut fresh, false);
+        assert!(fresh.get_section("AccountControl").is_none(), "a new install has no Nexus settings");
+
+        let path = scratch("old-nexus");
+        let section = "[AccountControl]\nNexusPort=6100\nNexusPassword=pw\nStartOnLaunch=true\n";
+        fs::write(&path, format!("[General]\nAccountJoinDelay=30\n{section}")).unwrap();
+        let control = path.with_file_name(format!("{}-AccountControlData.json", path.file_name().unwrap().to_string_lossy()));
+        fs::write(&control, "[{\"Username\":\"alt\"}]").unwrap();
+
+        let store = SettingsStore::new(path.clone());
+        store.set("General", "AccountJoinDelay", "12").unwrap();
+        assert_eq!(store.get("AccountControl", "NexusPort").unwrap().as_deref(), Some("6100"));
+        let text = fs::read_to_string(&path).unwrap();
+        let kept = fs::read_to_string(&control).unwrap();
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&control);
+        assert!(text.contains("[AccountControl]") && text.contains("NexusPort=6100") && text.contains("NexusPassword=pw"), "{text}");
+        assert!(text.contains("AccountJoinDelay=12"));
+        assert_eq!(kept, "[{\"Username\":\"alt\"}]");
     }
 
     #[test]

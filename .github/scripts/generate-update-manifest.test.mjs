@@ -12,10 +12,7 @@ const manifest = (version, file) => ({
   pub_date: "2026-11-27T10:00:00Z",
   platforms: { "windows-x86_64-msi": { signature: "s", url: `https://github.com/o/r/releases/download/v${version}/${file}` } },
 });
-const entries = (version) => [
-  { edition: "standard", manifest: manifest(version, "MultiAlt-Setup.msi") },
-  { edition: "full", manifest: manifest(version, `MultiAlt_${version}_Full-Setup.msi`) },
-];
+const entries = (version) => [{ edition: "standard", manifest: manifest(version, "MultiAlt-Setup.msi") }];
 
 /** Repositório "remoto" de mentira: uma pasta bare em disco. */
 function withRemote(run) {
@@ -64,8 +61,9 @@ describe("pushManifests", () => {
       expect(log[0]).toContain("3.0.1");
       const files = git(bare, "ls-tree", "-r", "--name-only", "update-manifests").trim().split("\n");
       for (const channel of ALL_UPDATE_MANIFEST_CHANNELS) expect(files).toContain(`${channel}/latest.json`);
+      // A antiga completa instalada lê o `-nexus-ws`: recebe o instalador da edição única.
       const full = JSON.parse(git(bare, "show", "update-manifests:stable-nexus-ws/latest.json"));
-      expect(full.platforms["windows-x86_64-msi"].url).toMatch(/Full-Setup\.msi$/);
+      expect(full.platforms["windows-x86_64-msi"].url).toMatch(/MultiAlt-Setup\.msi$/);
       const std = JSON.parse(git(bare, "show", "update-manifests:beta/latest.json"));
       expect(std.platforms["windows-x86_64-msi"].url).toMatch(/MultiAlt-Setup\.msi$/);
     }));

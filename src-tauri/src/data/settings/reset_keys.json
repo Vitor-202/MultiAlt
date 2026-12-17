@@ -132,9 +132,6 @@
     ],
     "Isolation": [
       "Mode",
-      "SpoofMachineGuid",
-      "SpoofMacAddress",
-      "TargetAdapter",
       "IncludeStudio",
       "PreserveFastFlags",
       "PreserveBasicSettings"
@@ -248,6 +245,9 @@
       "Password"
     ],
     "Isolation": [
+      "SpoofMachineGuid",
+      "SpoofMacAddress",
+      "TargetAdapter",
       "BackupMachineGuid",
       "BackupNetworkAddress",
       "BackupAdapterId"

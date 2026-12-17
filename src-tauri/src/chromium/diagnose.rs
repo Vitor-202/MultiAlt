@@ -1,5 +1,5 @@
 // "O navegador de login não faz nada" — o mesmo checklist do launch
-// (commands/diagnostics.rs), para o Chromium do login e da criação de contas.
+// (commands/diagnostics.rs), para o Chromium do login.
 // Relato de um usuário: o navegador não fazia nada ao criar contas, e voltou a
 // funcionar depois de desinstalar e instalar de novo o Google Chrome — era o
 // Chrome do PC que o app usava (o download do Chromium próprio tinha falhado,
@@ -126,7 +126,7 @@ fn binary_state(app: &AppHandle, manual: &str) -> (BinaryState, Option<PathBuf>)
 
 /// Abre o navegador num perfil só do teste, espera ele responder e pede a
 /// página de login do Roblox. Fecha e apaga o perfil no fim, dê certo ou não.
-/// Com `stealth` (`Login.StealthMode`), abre como o login e o criador abrem.
+/// Com `stealth` (`Login.StealthMode`), abre como o login abre.
 async fn try_open(
     binary: &std::path::Path,
     profile: &std::path::Path,
@@ -215,29 +215,21 @@ pub async fn run_browser_diagnostics(
     Ok(checks)
 }
 
-/// O Reparar recusa: uma criação de contas rodando ou uma janela de login
-/// aberta usam o perfil que ele limparia. A tela traduz o código.
-const REPAIR_REFUSED_SIGNUP: &str = "repairRefusedSignup";
+/// O Reparar recusa: uma janela de login aberta usa o perfil que ele limparia.
+/// A tela traduz o código.
 const REPAIR_REFUSED_LOGIN_WINDOW: &str = "repairRefusedLoginWindow";
 
-/// Pode reparar agora? Nunca no meio de um cadastro nem com a janela de login
-/// aberta (a pessoa pode estar usando).
-fn repair_allowed(signup_active: bool, login_window_open: bool) -> Result<(), &'static str> {
-    if signup_active {
-        return Err(REPAIR_REFUSED_SIGNUP);
-    }
+/// Pode reparar agora? Nunca com a janela de login aberta (a pessoa pode estar
+/// usando).
+fn repair_allowed(login_window_open: bool) -> Result<(), &'static str> {
     if login_window_open {
         return Err(REPAIR_REFUSED_LOGIN_WINDOW);
     }
     Ok(())
 }
 
-fn signup_running() -> bool {
-    false
-}
-
 /// "Reparar" da checagem do navegador: os mesmos passos da recuperação do
-/// criador. Fecha só os processos do navegador que usam os perfis do app
+/// login. Fecha só os processos do navegador que usam os perfis do app
 /// (`_login` e `_diagnostic`, nunca o Chrome da pessoa nem os perfis das
 /// contas), solta as travas, apaga o perfil anônimo (o persistente,
 /// `Login.PersistentProfile`, perde só as travas) e roda a checagem de novo.
@@ -247,7 +239,7 @@ pub async fn repair_login_browser(
     chromium: State<'_, ChromiumManager>,
     settings: State<'_, SettingsStore>,
 ) -> Result<Vec<DiagnosticCheck>, String> {
-    repair_allowed(signup_running(), chromium.is_alive(LOGIN_KEY)).map_err(str::to_string)?;
+    repair_allowed(chromium.is_alive(LOGIN_KEY)).map_err(str::to_string)?;
     let login = ChromiumManager::login_profile(&app)?;
     let persistent = super::commands::keeps_browser_data(&settings);
     let mut freed = release_profile(&login, !persistent).await;
@@ -335,13 +327,11 @@ mod browser_diagnose_tests {
         assert_eq!(roblox_check(Some(Err(PageLoadFailure::Timeout))).unwrap().reason, "timeout");
     }
 
-    /// O Reparar nunca mexe no perfil com um cadastro rodando ou a janela de
-    /// login aberta.
+    /// O Reparar nunca mexe no perfil com a janela de login aberta.
     #[test]
     fn repair_is_refused_while_the_profile_is_in_use() {
-        assert_eq!(repair_allowed(true, false), Err(REPAIR_REFUSED_SIGNUP));
-        assert_eq!(repair_allowed(false, true), Err(REPAIR_REFUSED_LOGIN_WINDOW));
-        assert_eq!(repair_allowed(false, false), Ok(()));
+        assert_eq!(repair_allowed(true), Err(REPAIR_REFUSED_LOGIN_WINDOW));
+        assert_eq!(repair_allowed(false), Ok(()));
     }
 
     #[test]

@@ -37,13 +37,13 @@ export function ChecksTab({ s, active }: { s: UseSettingsReturn; active: boolean
         action={t("Run check")}
         onAction={() => store.setDiagnosticsOpen(true)}
       />
-      {/* Um usuário relatou o navegador "não fazer nada" ao criar contas — era o
+      {/* Um usuário relatou o navegador "não fazer nada" no login — era o
           Chrome do PC, usado quando o download falha. A checagem diz qual abre
           e se ele responde (chromium/diagnose.rs). */}
       <ActionCard
         title={t("Login browser does nothing?")}
         description={t(
-          "Checks which browser logins and account creation use, whether it opens and answers, and whether the Roblox page loads. Downloads nothing."
+          "Checks which browser logins use, whether it opens and answers, and whether the Roblox page loads. Downloads nothing."
         )}
         action={t("Run check")}
         onAction={() => store.setBrowserCheckOpen(true)}

@@ -7,7 +7,6 @@ import {
   Radio,
   Gamepad2,
   Keyboard,
-  Layers,
   Palette,
   Shapes,
   PanelLeftClose,
@@ -25,8 +24,7 @@ import {
 } from "lucide-react";
 import { useStore, type AppPage } from "../../store";
 import { useTr } from "../../i18n/text";
-import { ENABLE_GROUPS, ENABLE_HELP_BUTTON, ENABLE_NEXUS, ENABLE_WEBSERVER } from "../../featureFlags";
-import { FullEditionBadge } from "../edition/FullEditionBadge";
+import { ENABLE_GROUPS, ENABLE_HELP_BUTTON, ENABLE_WEBSERVER } from "../../featureFlags";
 import { Tooltip } from "../ui/Tooltip";
 import { useAppShortcuts } from "../../shortcuts/useAppShortcuts";
 import { SHORTCUTS_SECTION, resolveShortcuts, type ShortcutId } from "../../shortcuts/shortcuts";
@@ -90,8 +88,6 @@ interface NavItemDef {
   tour?: string;
   /** Função PRO: o item leva o selo PRO nas duas builds (na grátis abre a tela de bloqueio). */
   proFeature?: ProFeatureCode;
-  /** Função da versão completa (grátis) ausente desta build: leva o selo FULL e abre a explicação. */
-  fullEdition?: boolean;
 }
 
 /** Uma seção da barra: um título curto (some na barra recolhida) e as páginas dela. */
@@ -107,7 +103,7 @@ export interface NavSectionDef {
  * pediu cinco). Cada página mora numa só, pelo que a pessoa está fazendo quando a procura:
  *  - Your accounts: quem são as contas e o que cada uma veste ou em que entra (Accounts, Avatars, Groups).
  *  - Play: abrir e manter o jogo rodando (Session, Easy setup, Windows, AFK Mode).
- *  - Automation: deixar o app trabalhar sozinho ou de longe (Scripts, Nexus, Web Server, Remote access, Discord alerts).
+ *  - Automation: deixar o app trabalhar sozinho ou de longe (Scripts, Web Server, Remote access, Discord alerts).
  *  - Tools: ver e anotar (Live, Notes, Console).
  *  - App: o próprio app (Theme, Mods, Settings).
  * O selo PRO não aparece mais ao lado do nome aqui (cortava o nome, "Remote acce…"): fica dentro de cada página PRO,
@@ -147,10 +143,8 @@ export const navSections = (): NavSectionDef[] => [
       // AFK Mode (e o Auto Rejoin dentro dele) é automação: saiu de Play (dono, 07/12/2026).
       { page: "afk", label: "AFK Mode", icon: Keyboard, tour: "nav-afk" },
       { page: "scripts", label: "Scripts", icon: TerminalSquare },
-      // Nas duas edições (dono, 03/12/2026): na padrão leva o selo FULL e a página explica e oferece a troca.
-      { page: "nexus", label: "Nexus", icon: Layers, fullEdition: !ENABLE_NEXUS },
-      // A API HTTP local, ao lado do Nexus: setup guiado e depois as opções (dono, 01/12/2026).
-      { page: "webserver", label: "Web Server", icon: Server, fullEdition: !ENABLE_WEBSERVER },
+      // A API HTTP local: setup guiado e depois as opções (dono, 01/12/2026). Na edição única desde a 3.3.0.
+      ...(ENABLE_WEBSERVER ? [{ page: "webserver" as const, label: "Web Server", icon: Server }] : []),
       // Acesso remoto pelo celular ou outro navegador (docs/features/phone-remote.md). PRO.
       { page: "remote", label: "Remote access", icon: Smartphone, proFeature: "phone_remote" },
       // Avisos, status ao vivo e resumo no webhook do usuário (docs/features/webhook.md).
@@ -344,12 +338,6 @@ export function NavSidebar() {
         {item.proFeature ? (
           // Sem selo ao lado do nome (cortava o nome na barra); o selo e o bloqueio ficam dentro da página PRO.
           <span className="sr-only">{`, ${t("PRO feature")}`}</span>
-        ) : item.fullEdition ? (
-          collapsed ? (
-            <span className="sr-only">{`, ${t("Free in the full version")}`}</span>
-          ) : (
-            <FullEditionBadge className="ms-auto" />
-          )
         ) : null}
         {extra.spoken ? <span className="sr-only">{`, ${extra.spoken}`}</span> : null}
         {extra.visual}

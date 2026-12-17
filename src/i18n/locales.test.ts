@@ -116,7 +116,6 @@ const IDENTICAL_BY_DESIGN_PT = new Set<string>([
   // Botão dos tutoriais de tela: "Tutorial" é a mesma palavra em português.
   "Tutorial",
   "OK",
-  "Nexus",
   "ID: {{id}}",
   // Ping do card de servidor: "ms" é a mesma unidade em todo idioma.
   "{{ping}} ms",
@@ -228,13 +227,10 @@ const IDENTICAL_BY_DESIGN_PT = new Set<string>([
   "{{count}} online",
   "Intel(R) Wi-Fi 6 AX201",
   "Realtek PCIe GbE Family Controller",
-  "ws://localhost:{{port}}/Nexus",
   // Identificador do processo do Windows, igual em qualquer idioma.
   "PID {{pid}}",
   // Faixa da Live (CPU/RAM/tempo): siglas e números, iguais em quase todo idioma.
   "CPU {{cpu}} · RAM {{ram}} · {{time}}",
-  "Script {{count}}",
-  "Script {{name}}",
   // Overlay de execução: a palavra genérica quando o script não tem nome.
   "Script",
   // Nome do recurso do Discord (a marca), igual em qualquer idioma.
@@ -320,7 +316,6 @@ const IDENTICAL_BY_DESIGN_ES = new Set<string>([
   "Multi Roblox",
   "Auto Rejoin",
   "OK",
-  "Nexus",
   // Botão dos tutoriais de tela: "Tutorial" é a mesma palavra em espanhol.
   "Tutorial",
   "Error: {{error}}",
@@ -418,7 +413,6 @@ const IDENTICAL_BY_DESIGN_ES = new Set<string>([
   "Avatar",
   "Intel(R) Wi-Fi 6 AX201",
   "Realtek PCIe GbE Family Controller",
-  "ws://localhost:{{port}}/Nexus",
   // Identificador do processo do Windows, igual em qualquer idioma.
   "PID {{pid}}",
   // Faixa da Live (CPU/RAM/tempo): siglas e números, iguais em quase todo idioma.
@@ -426,8 +420,6 @@ const IDENTICAL_BY_DESIGN_ES = new Set<string>([
   "Auto Rejoin ({{count}})",
   "Roblox Account Manager",
   "Control",
-  "Script {{count}}",
-  "Script {{name}}",
   // Overlay de execução: a palavra genérica quando o script não tem nome.
   "Script",
   // Nome do recurso do Discord (a marca), igual em qualquer idioma.
@@ -682,10 +674,6 @@ const TONE_EXCEPTIONS = new Set<string>([
   // o inglês só cai em "success" por conter "saved".
   "Your accounts were not saved: {{reason}}. MultiAlt keeps trying.",
   "the saved file did not read back the same",
-  // Erro do criador de contas (linha vermelha do painel, nunca toast): o inglês
-  // só cai em "success" por conter "created".
-  "Account created but not saved: {{reason}}. The username and password are in the notice and in {{file}}.",
-  "Account created but not saved: {{reason}}. Copy the username and password from the notice now.",
   "Pick the window you recorded in and don't move or resize it before importing. Record in a window the same size as your accounts' windows (for example after Arrange in grid): clicks are saved as a position relative to the window.",
 ]);
 

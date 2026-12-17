@@ -99,7 +99,7 @@ export function OutdatedVersionConfirm() {
             >
               {t("Use the current version this time")}
             </button>
-            {/* Executor que só roda numa versão velha (cliente PRO com o Volt, 01/12/2026): não pergunta mais. */}
+            {/* Programa da pessoa que só roda numa versão velha (01/12/2026): não pergunta mais. */}
             <button
               onClick={() => answer("keep")}
               className="w-full px-3.5 py-[6px] rounded-lg text-[12px] text-zinc-200 bg-zinc-800 hover:bg-zinc-700 transition-colors"

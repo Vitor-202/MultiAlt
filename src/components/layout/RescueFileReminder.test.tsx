@@ -19,14 +19,14 @@ const RESCUE = "C:\dados\AccountData.unsaved-accounts.txt";
  */
 describe("RescueFileReminder", () => {
   it("draws nothing when there is no rescue file", async () => {
-    setInvokeMap({ get_new_accounts_save_state: { canSave: true, reason: null, rescueFile: null } });
+    setInvokeMap({ get_new_accounts_save_state: { rescueFile: null } });
     render(<RescueFileReminder />);
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("get_new_accounts_save_state"));
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("reminds how to import the rescue file and to delete it afterwards", async () => {
-    setInvokeMap({ get_new_accounts_save_state: { canSave: true, reason: null, rescueFile: RESCUE } });
+    setInvokeMap({ get_new_accounts_save_state: { rescueFile: RESCUE } });
     render(<RescueFileReminder />);
 
     const notice = await screen.findByRole("status");
@@ -37,7 +37,7 @@ describe("RescueFileReminder", () => {
   });
 
   it("goes away when dismissed", async () => {
-    setInvokeMap({ get_new_accounts_save_state: { canSave: true, reason: null, rescueFile: RESCUE } });
+    setInvokeMap({ get_new_accounts_save_state: { rescueFile: RESCUE } });
     render(<RescueFileReminder />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Dismiss" }));

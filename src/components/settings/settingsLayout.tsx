@@ -194,7 +194,7 @@ export function SettingsLink({ href, children }: { href: string; children: React
   );
 }
 
-/** Botão com cara de link, para uma ação pequena dentro de uma dica ("Refresh adapter list"). */
+/** Botão com cara de link, para uma ação pequena dentro de uma dica. */
 export function SettingsLinkButton({
   onClick,
   disabled = false,

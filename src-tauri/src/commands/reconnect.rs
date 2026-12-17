@@ -25,8 +25,8 @@
 //   PRO. Hoje a passada, a tentativa (`run_reconnect_attempt`), o arquivo
 //   `RAMReconnect.json` e os comandos Stop / Try now entram nas duas builds, e
 //   nenhum passo pede licença. As escolhas gravadas na época do PRO (o padrão
-//   `General.AutoReconnect`, o campo de cada conta, o `AutoRelaunch` do Nexus e
-//   as reconexões pendentes do `RAMReconnect.json`) valem como estão.
+//   `General.AutoReconnect`, o campo de cada conta e as reconexões pendentes do
+//   `RAMReconnect.json`) valem como estão.
 //
 // A máquina de estados (`ReconnectBook`) é pura e testada abaixo; o laço do
 // Windows só junta as peças, a cada passada do monitor de quedas.
@@ -1695,21 +1695,19 @@ pub fn attempt_outcome_for_launch_error(error: &str) -> AttemptOutcome {
 }
 
 /// A conta tem a reconexão ligada? O campo da conta (`AutoReconnect`) manda;
-/// sem ele, vale o padrão `General.AutoReconnect`. O `AutoRelaunch` do Nexus
-/// liga também.
-pub fn reconnect_enabled(account_field: Option<&str>, global_default: bool, nexus_auto_relaunch: bool) -> bool {
-    let own = match account_field.map(str::trim) {
+/// sem ele, vale o padrão `General.AutoReconnect`.
+pub fn reconnect_enabled(account_field: Option<&str>, global_default: bool) -> bool {
+    match account_field.map(str::trim) {
         Some("true") => true,
         Some("false") => false,
         _ => global_default,
-    };
-    own || nexus_auto_relaunch
+    }
 }
 
 /// `reconnect_enabled` de agora. Até 05/12/2026 pedia o PRO valendo; hoje vale
 /// a escolha gravada, nas duas builds e sem licença.
-pub fn reconnect_enabled_now(account_field: Option<&str>, global_default: bool, nexus_auto_relaunch: bool) -> bool {
-    reconnect_enabled(account_field, global_default, nexus_auto_relaunch)
+pub fn reconnect_enabled_now(account_field: Option<&str>, global_default: bool) -> bool {
+    reconnect_enabled(account_field, global_default)
 }
 
 /// Linha do Console (traduzível, como as do monitor de quedas).
@@ -2182,8 +2180,6 @@ struct ReconnectSettings {
     presence_check: bool,
     /// `AutoReconnect` de cada conta, quando a conta tem o campo.
     fields: HashMap<i64, String>,
-    usernames: HashMap<i64, String>,
-    nexus_auto_relaunch: HashSet<String>,
 }
 
 #[cfg(target_os = "windows")]
@@ -2215,12 +2211,10 @@ impl ReconnectSettings {
         // Com os padrões do grupo da conta por baixo (group_defaults.rs).
         let group_defaults = data::accounts::GroupDefaults::load(&app.state::<SettingsStore>());
         let mut fields = HashMap::new();
-        let mut usernames = HashMap::new();
         for account in accounts {
             if let Some(value) = group_defaults.resolve(&account).get("AutoReconnect") {
                 fields.insert(account.user_id, value.clone());
             }
-            usernames.insert(account.user_id, account.username.to_ascii_lowercase());
         }
         Self {
             global_default,
@@ -2228,17 +2222,11 @@ impl ReconnectSettings {
             delays_secs,
             presence_check,
             fields,
-            usernames,
-            nexus_auto_relaunch: nexus_auto_relaunch_usernames(),
         }
     }
 
     fn enabled(&self, user_id: i64) -> bool {
-        let nexus = self
-            .usernames
-            .get(&user_id)
-            .is_some_and(|name| self.nexus_auto_relaunch.contains(name));
-        reconnect_enabled_now(self.fields.get(&user_id).map(String::as_str), self.global_default, nexus)
+        reconnect_enabled_now(self.fields.get(&user_id).map(String::as_str), self.global_default)
     }
 
     /// Alguma conta com a opção ligada tem um cliente do app aberto: a
@@ -2246,22 +2234,6 @@ impl ReconnectSettings {
     fn guarding(&self, tracked: &[platform::windows::TrackedProcess]) -> bool {
         tracked.iter().any(|p| !p.adopted && self.enabled(p.user_id))
     }
-}
-
-/// Contas com `AutoRelaunch` ligado no Nexus (nome em minúsculas).
-#[cfg(all(target_os = "windows", feature = "nexus"))]
-fn nexus_auto_relaunch_usernames() -> HashSet<String> {
-    nexus::websocket::nexus()
-        .get_accounts()
-        .into_iter()
-        .filter(|a| a.auto_relaunch)
-        .map(|a| a.username.to_ascii_lowercase())
-        .collect()
-}
-
-#[cfg(all(target_os = "windows", not(feature = "nexus")))]
-fn nexus_auto_relaunch_usernames() -> HashSet<String> {
-    HashSet::new()
 }
 
 /// A reconexão está de guarda ou em andamento? (keep_awake.rs)
@@ -3801,25 +3773,23 @@ mod auto_reconnect_tests {
     }
 
     #[test]
-    fn the_option_follows_the_account_then_the_default_and_nexus_turns_it_on() {
-        assert!(!reconnect_enabled(None, false, false));
-        assert!(reconnect_enabled(None, true, false));
-        assert!(reconnect_enabled(Some("true"), false, false));
-        assert!(!reconnect_enabled(Some("false"), true, false));
-        assert!(reconnect_enabled(Some(""), true, false), "empty field follows the default");
-        assert!(reconnect_enabled(Some("false"), false, true), "Nexus AutoRelaunch");
+    fn the_option_follows_the_account_then_the_default() {
+        assert!(!reconnect_enabled(None, false));
+        assert!(reconnect_enabled(None, true));
+        assert!(reconnect_enabled(Some("true"), false));
+        assert!(!reconnect_enabled(Some("false"), true));
+        assert!(reconnect_enabled(Some(""), true), "empty field follows the default");
     }
 
     /// Grátis desde 05/12/2026: com ou sem licença (nas duas builds), vale a
-    /// escolha gravada, inclusive a da época do PRO e a do AutoRelaunch do Nexus.
+    /// escolha gravada, inclusive a da época do PRO.
     #[test]
     fn without_a_license_the_saved_choice_decides() {
         for forced in [Some(false), Some(true), None] {
             crate::license::set_test_pro(forced);
-            assert!(reconnect_enabled_now(Some("true"), false, false));
-            assert!(reconnect_enabled_now(None, true, false), "the saved default");
-            assert!(!reconnect_enabled_now(Some("false"), true, false));
-            assert!(reconnect_enabled_now(Some("false"), false, true), "Nexus AutoRelaunch");
+            assert!(reconnect_enabled_now(Some("true"), false));
+            assert!(reconnect_enabled_now(None, true), "the saved default");
+            assert!(!reconnect_enabled_now(Some("false"), true));
         }
         crate::license::set_test_pro(None);
     }
@@ -4776,7 +4746,7 @@ mod reconnect_free_unlock_tests {
             never_joined: false,
         };
         let mut book = ReconnectBook::new();
-        let enabled = reconnect_enabled_now(Some("true"), false, false);
+        let enabled = reconnect_enabled_now(Some("true"), false);
         let (notice, skipped) = book.on_drop_decided(drop(7, enabled), T0);
         assert!(notice.is_some(), "an enabled drop is scheduled without a license");
         assert_eq!(skipped, None);

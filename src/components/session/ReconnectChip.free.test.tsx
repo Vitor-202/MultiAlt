@@ -40,7 +40,7 @@ afterEach(() => {
 describe("Auto-reconnect in the free build (free since 05/12/2026)", () => {
   it("the chip of an account opens its menu and saves the choice, with no PRO badge", async () => {
     const onChange = vi.fn();
-    render(<ReconnectChip name="alpha" choice={reconnectChoice({ AutoReconnect: "true" }, true, false)} onChange={onChange} />);
+    render(<ReconnectChip name="alpha" choice={reconnectChoice({ AutoReconnect: "true" }, true)} onChange={onChange} />);
     const chip = screen.getByTestId("reconnect-chip");
     expect(screen.queryByTestId("reconnect-chip-locked")).toBeNull();
     expect(screen.queryByTestId("pro-badge")).toBeNull();
@@ -61,7 +61,7 @@ describe("Auto-reconnect in the free build (free since 05/12/2026)", () => {
   });
 
   it("the Session page shows the working switch in the Keep accounts in game card", async () => {
-    setInvokeMap({ get_nexus_accounts: [] });
+    setInvokeMap({});
     const { store } = renderWithStore(<SessionPage active onLeave={vi.fn()} />, {
       accounts: [makeAccount({ UserID: 10, Username: "alpha" })],
       launchQueue: null,

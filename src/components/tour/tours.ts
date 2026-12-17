@@ -324,8 +324,8 @@ export const TOURS: Record<TourId, TourDefinition> = {
         description: "Give it a name and click Save.",
         targets: [tour("avatars-save")],
       },
-      // A distribuição em lote só vem na edição completa; na padrão a aba
-      // mostra o cartão que leva a ela.
+      // A distribuição em lote anda com `ENABLE_AVATAR_BATCH`; sem ela a aba
+      // Distribute não aparece.
       ...(ENABLE_AVATAR_BATCH
         ? [
             {
@@ -342,15 +342,7 @@ export const TOURS: Record<TourId, TourDefinition> = {
               targets: [tour("avatars-accounts")],
             },
           ]
-        : [
-            {
-              id: "distribute",
-              title: "Distribute",
-              description: "Handing saved looks out to many accounts comes with the complete edition.",
-              reveal: tour("avatars-tab-distribute"),
-              targets: [tour("avatars-edition"), tour("avatars-tab-distribute")],
-            },
-          ]),
+        : []),
     ],
   },
 

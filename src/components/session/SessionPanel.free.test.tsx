@@ -21,7 +21,7 @@ const ACCOUNTS = [makeAccount({ UserID: 1, Username: "alpha" }), makeAccount({ U
 beforeEach(() => {
   resetTauriMocks();
   resetPromptMocks();
-  setInvokeMap({ get_nexus_accounts: [] });
+  setInvokeMap({});
 });
 afterEach(cleanup);
 

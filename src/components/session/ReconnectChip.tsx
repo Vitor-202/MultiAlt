@@ -1,4 +1,4 @@
-import { Lock, RefreshCwOff, RotateCw } from "lucide-react";
+import { RefreshCwOff, RotateCw } from "lucide-react";
 import { useTr } from "../../i18n/text";
 import type { ReconnectChoice } from "../../utils/autoReconnect";
 import { ChipMenu, type ChipMenuOption } from "./ChipMenu";
@@ -7,8 +7,7 @@ import { ChipMenu, type ChipMenuOption } from "./ChipMenu";
  * Reconexão automática de uma conta, num chip da linha da lista "Em jogo"
  * (Painel de Sessão): ↻ Ligada/Desligada, e o menu com Ligada, Desligada e
  * "Usar o padrão". Texto apagado = a conta segue o padrão
- * (`General.AutoReconnect`); cadeado = o AutoRelaunch do Nexus a mantém ligada
- * (o menu não abre). O tooltip diz de onde vem o valor.
+ * (`General.AutoReconnect`). O tooltip diz de onde vem o valor.
  *
  * Grátis nas duas builds desde 05/12/2026 (foi PRO de 14/11 a 05/12/2026).
  */
@@ -49,16 +48,15 @@ export function ReconnectChip({
   defaultGroup?: string;
   /**
    * Linha da Session › Simplificada (07/12/2026): só o ícone, e só quando a
-   * conta foge do padrão (ou o Nexus a prende ligada). No padrão some.
+   * conta foge do padrão. No padrão some.
    */
   compact?: boolean;
 }) {
   const t = useTr();
-  const { own, globalDefault, nexusForced, effective } = choice;
-  if (compact && !nexusForced && effective === globalDefault) return null;
-  const reason = nexusForced
-    ? t("Nexus AutoRelaunch is on for this account, so it reconnects even with this off.")
-    : own === null && defaultGroup
+  const { own, globalDefault, effective } = choice;
+  if (compact && effective === globalDefault) return null;
+  const reason =
+    own === null && defaultGroup
       ? t("Following the defaults of group {{group}}.", { group: defaultGroup })
       : own === null
       ? globalDefault
@@ -70,14 +68,14 @@ export function ReconnectChip({
   // A dica diz o estado, também quando a linha estreita aperta o chip (index.css, `.sx-c-chips`).
   const title = `${effective ? t("Reconnect: on") : t("Reconnect: off")}. ${reason}`;
   const state =
-    own === null && !nexusForced
+    own === null
       ? effective
         ? t("on (default)")
         : t("off (default)")
       : effective
         ? t("on")
         : t("off");
-  const Icon = nexusForced ? Lock : effective || !compact ? RotateCw : RefreshCwOff;
+  const Icon = effective || !compact ? RotateCw : RefreshCwOff;
   return (
     <ChipMenu
       ariaLabel={`${t("Auto-reconnect for {{name}}", { name })}: ${state}`}
@@ -85,19 +83,19 @@ export function ReconnectChip({
       menuLabel={t("Auto-reconnect for {{name}}", { name })}
       options={reconnectOptions(t, globalDefault, own)}
       onSelect={(raw) => onChange(toValue(raw))}
-      disabled={disabled || nexusForced}
+      disabled={disabled}
       testId="reconnect-chip"
     >
       <Icon
         size={11}
         strokeWidth={1.75}
         aria-hidden="true"
-        className={nexusForced ? "text-amber-400" : effective ? "text-emerald-400" : "theme-muted"}
+        className={effective ? "text-emerald-400" : "theme-muted"}
       />
       {/* "On" sozinho não dizia de quê (revisão de design, 11/10/2026). Na
           linha compacta o texto vai no tooltip e no nome acessível. */}
       {compact ? null : (
-        <span className={own === null && !nexusForced ? "theme-muted" : undefined}>
+        <span className={own === null ? "theme-muted" : undefined}>
           {effective ? t("Reconnect: on") : t("Reconnect: off")}
         </span>
       )}

@@ -114,7 +114,7 @@ const EVENT_HELD_ADMIN =
   "Another Roblox window could not be unlocked (it may be running as administrator). Launching now would close it, so this launch was skipped.";
 const EVENT_HELD =
   "Another Roblox window could not be unlocked. Launching now would close it, so this launch was skipped.";
-/** Outro programa (Fishtrap, executor) segura a trava; o nome dele vem depois. */
+/** Outro programa (Fishtrap, Real) segura a trava; o nome dele vem depois. */
 const EVENT_HELD_BY_PROGRAM =
   "Another program is holding the Roblox lock that allows several windows, so this launch was skipped. Close it and try again:";
 

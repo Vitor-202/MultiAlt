@@ -93,8 +93,7 @@ function KeepInGameCard({ isWindows }: { isWindows: boolean }) {
       store.launchedByProgram.has(a.UserID) &&
       reconnectChoice(
         a.Fields,
-        reconnectDefaultFor(store.settings?.General?.[GROUP_DEFAULTS_KEY], a.Group, reconnectDefault).value,
-        false
+        reconnectDefaultFor(store.settings?.General?.[GROUP_DEFAULTS_KEY], a.Group, reconnectDefault).value
       ).effective
   ).length;
   const rejoinCount = store.bottingStatus?.userIds.length ?? 0;

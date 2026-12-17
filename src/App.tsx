@@ -14,7 +14,7 @@ import { useInactivityLock } from "./hooks/useInactivityLock";
 import { useMouseNavigation } from "./hooks/useMouseNavigation";
 import { useTrayPresetLaunch } from "./hooks/useTrayPresetLaunch";
 import { useUpdateHandoffToast } from "./hooks/useUpdateHandoffToast";
-import { ENABLE_NEXUS, ENABLE_WEBSERVER } from "./featureFlags";
+import { ENABLE_WEBSERVER } from "./featureFlags";
 import { PRO_COMPILED } from "./upgrade/compiledEdition";
 import { ProPage } from "./upgrade/ProPage";
 import { usePlansNavigation } from "./upgrade/usePlansNavigation";
@@ -37,7 +37,6 @@ import { PasswordScreen } from "./components/layout/PasswordScreen";
 import { EncryptionSetupScreen } from "./components/layout/EncryptionSetupScreen";
 import { LockOverlay } from "./components/layout/LockOverlay";
 import { VaultKeyBanner } from "./components/layout/VaultKeyBanner";
-import { UnsavedAccountsNotice } from "./components/layout/UnsavedAccountsNotice";
 import { RescueFileReminder } from "./components/layout/RescueFileReminder";
 import { SafeModeBanner } from "./components/layout/SafeModeBanner";
 import { AccountSaveBanner } from "./components/layout/AccountSaveBanner";
@@ -62,9 +61,7 @@ import { ScriptsPage } from "./components/pages/ScriptsPage";
 import { NotesPage } from "./components/pages/NotesPage";
 import { ModsPage } from "./components/pages/ModsPage";
 import { ThemePage } from "./components/pages/ThemePage";
-import { NexusPage } from "./components/pages/NexusPage";
 import { WebServerPage } from "./components/pages/WebServerPage";
-import { FullEditionPage } from "./components/edition/FullEditionPage";
 import { SettingsPage } from "./components/pages/SettingsPage";
 import { ChangelogPage } from "./components/pages/ChangelogPage";
 import { PlansPage } from "./components/pages/PlansPage";
@@ -76,7 +73,6 @@ import { AccountUtilsDialog } from "./components/dialogs/AccountUtilsDialog";
 import { TermsCheckDialog } from "./components/dialogs/TermsCheckDialog";
 import { ActionResultsDialog } from "./components/dialogs/ActionResultsDialog";
 import { MissingAssetsDialog } from "./components/dialogs/MissingAssetsDialog";
-import { GeneratorDialog } from "./components/dialogs/GeneratorDialog";
 import { VersionsDialog } from "./components/dialogs/VersionsDialog";
 import { DiagnosticsDialog } from "./components/dialogs/DiagnosticsDialog";
 import { QuickLoginDialog } from "./components/dialogs/QuickLoginDialog";
@@ -312,7 +308,6 @@ function AppShell() {
     Boolean(store.actionReport) ||
     Boolean(store.missingAssets) ||
     Boolean(store.afkModeDialog) ||
-    store.generatorDialogOpen ||
     store.updateDialogOpen ||
     store.diagnosticsOpen ||
     store.browserCheckOpen ||
@@ -336,7 +331,6 @@ function AppShell() {
         <SafeModeBanner />
         <VaultKeyBanner />
         <AccountSaveBanner />
-        <UnsavedAccountsNotice />
         <RescueFileReminder />
         <LoyaltyStreakBanner />
         <LicenseEndedNotice />
@@ -409,12 +403,7 @@ function AppShell() {
             <NotesPage {...pageProps("notes")} />
             <ThemePage {...pageProps("theme")} />
             <ModsPage {...pageProps("mods")} />
-            {ENABLE_NEXUS ? <NexusPage {...pageProps("nexus")} /> : <FullEditionPage feature="nexus" {...pageProps("nexus")} />}
-            {ENABLE_WEBSERVER ? (
-              <WebServerPage {...pageProps("webserver")} />
-            ) : (
-              <FullEditionPage feature="webserver" {...pageProps("webserver")} />
-            )}
+            {ENABLE_WEBSERVER ? <WebServerPage {...pageProps("webserver")} /> : null}
             <SettingsPage
               {...pageProps("settings")}
               onSettingsChanged={store.reloadSettings}
@@ -455,7 +444,6 @@ function AppShell() {
         <ActionResultsDialog open={store.actionReport !== null} onClose={() => store.setActionReport(null)} />
         <MissingAssetsDialog />
         <AfkModeDialog />
-        <GeneratorDialog open={store.generatorDialogOpen} onClose={() => store.setGeneratorDialogOpen(false)} />
         <VersionsDialog open={store.versionsDialogOpen} onClose={() => store.setVersionsDialogOpen(false)} />
         <DiagnosticsDialog open={store.diagnosticsOpen} onClose={() => store.setDiagnosticsOpen(false)} />
         <DiagnosticsDialog

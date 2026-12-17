@@ -16,15 +16,12 @@ import {
   RefreshCw,
   Search,
   Smartphone,
-  UserPlus,
   X,
 } from "lucide-react";
 import { usePrompt } from "../../hooks/usePrompt";
 import { useEscapeStack } from "../../hooks/useEscapeStack";
 import { useAttentionCount } from "../../hooks/useAccountLiveState";
 import { useStore } from "../../store";
-import { ProBadge } from "../../upgrade/ProBadge";
-import { openUpgradeDialog } from "../../upgrade/upgradeDialogState";
 import { quickAddAccount } from "../../utils/quickAdd";
 import { useAccountListView, type AccountListView } from "../accounts/accountListView";
 import { useTr } from "../../i18n/text";
@@ -105,10 +102,6 @@ export function Toolbar() {
     await quickAddAccount(text, store);
   };
 
-  const openCreator = () => {
-    openUpgradeDialog("account_creator");
-  };
-
   const importEntries: AddEntry[] = [
     { key: "cookie", label: t("Import Cookie"), icon: <FileIcon size={14} />, run: () => openImport("cookie") },
     { key: "legacy", label: t("Bring in an old account file"), icon: <FileText size={14} />, run: () => openImport("legacy") },
@@ -131,24 +124,13 @@ export function Toolbar() {
     { key: "userpass", label: t("User:Pass Login"), icon: <KeyRound size={14} />, run: () => openImport("userpass") },
     { key: "quicklogin", label: t("Quick Login"), icon: <Smartphone size={14} />, run: () => store.setQuickLoginOpen(true) },
   ];
-  const newAccountEntries: AddEntry[] = [
-    {
-      key: "create",
-      label: t("Fill sign-up form"),
-      icon: <UserPlus size={14} />,
-      run: openCreator,
-      badge: <ProBadge feature="account_creator" />,
-      hint: t("The app fills in Roblox's sign-up form for you. You solve the CAPTCHA, verify the account and press Create Account."),
-    },
-  ];
   const versionsEntry: AddEntry = {
     key: "versions",
     label: t("Roblox Versions"),
     icon: <Package size={14} />,
     run: () => store.setVersionsDialogOpen(true),
   };
-  // Roblox Versions fecha o grupo de criar contas (sem linha própria), como antes.
-  const sections = [signInEntries, importEntries, [...newAccountEntries, versionsEntry]];
+  const sections = [signInEntries, importEntries, [versionsEntry]];
 
   const pick = (entry: AddEntry) => {
     setAddOpen(false);

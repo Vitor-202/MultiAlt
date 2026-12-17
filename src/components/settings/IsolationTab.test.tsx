@@ -43,7 +43,6 @@ beforeEach(() => {
   setInvokeHandler((cmd) => {
     if (cmd === "get_all_settings") return stored;
     if (cmd === "isolation_dry_run") return { paths: [], registryKeys: [] };
-    if (cmd === "isolation_list_adapters") return [];
     return undefined;
   });
 });
@@ -85,7 +84,7 @@ describe("IsolationTab — D1: a saved Light/Medium mode stays as it is", () => 
   });
 });
 
-describe("IsolationTab — D7, D13, D15", () => {
+describe("IsolationTab — D7, D13", () => {
   it("D7: the Full option says it also clears Bloxstrap, Fishstrap and Voidstrap", async () => {
     renderTab();
     const full = (await screen.findAllByRole("radio"))[1];
@@ -99,9 +98,62 @@ describe("IsolationTab — D7, D13, D15", () => {
     expect(screen.queryByText(/inspired by/)).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
   });
+});
 
-  it("D15: the MachineGuid rotation warns that other programs may notice", async () => {
-    renderTab();
-    expect(await screen.findByText(/may ask you to activate or sign in again/)).toBeInTheDocument();
+/**
+ * 3.3.0: o app não troca mais o MachineGuid nem o MAC, e a tela não fala mais
+ * disso, nem para quem já tinha trocado: o que ficou no INI continua lá, mas
+ * nada aparece, nenhum botão, nenhum comando, nenhuma gravação.
+ */
+describe("IsolationTab: nothing about the removed identifier change is shown", () => {
+  const OLD_KEYS = {
+    SpoofMachineGuid: "true",
+    SpoofMacAddress: "true",
+    TargetAdapter: "0007",
+    BackupMachineGuid: "0a1b2c3d-0000-4000-8000-0123456789ab",
+    BackupNetworkAddress: "AABBCCDDEEFF",
+    BackupAdapterId: "0007",
+  };
+
+  async function pageText(initial: Record<string, string>) {
+    renderTab({ Isolation: { Mode: "Full", ...initial } });
+    await screen.findAllByRole("radio");
+    return document.body.textContent ?? "";
+  }
+
+  it("shows the same page with the old keys in the INI as without them", async () => {
+    const clean = await pageText({});
+    cleanup();
+    const old = await pageText(OLD_KEYS);
+    expect(old).toBe(clean);
+  });
+
+  it("shows none of the saved values or the old wording", async () => {
+    const text = await pageText(OLD_KEYS);
+    expect(text).not.toContain("0a1b2c3d-0000-4000-8000-0123456789ab");
+    expect(text).not.toContain("AABBCCDDEEFF");
+    expect(text).not.toMatch(/MachineGuid|MAC address|adapter|identifier|Restore|UAC|earlier version/i);
+  });
+
+  it("has no switch, no restore button and calls no command or write for them", async () => {
+    await pageText(OLD_KEYS);
+    expect(screen.queryByRole("switch", { name: /MachineGuid|MAC/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Restore|adapter/i })).toBeNull();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(calls("update_setting")).toEqual([]);
+    expect(calls("isolation_list_adapters")).toEqual([]);
+    expect(calls("isolation_restore_network_identifiers")).toEqual([]);
+  });
+
+  it("keeps the cleanup preview free of the old identifier arguments", async () => {
+    renderTab({ Isolation: { Mode: "Full", ...OLD_KEYS } });
+    await userEvent.click(await screen.findByRole("button", { name: "Preview what gets wiped" }));
+    await waitFor(() => expect(calls("isolation_dry_run").length).toBe(1));
+    expect(Object.keys(calls("isolation_dry_run")[0][1] as object).sort()).toEqual([
+      "includeStudio",
+      "mode",
+      "preserveBasicSettings",
+      "preserveFastFlags",
+    ]);
   });
 });

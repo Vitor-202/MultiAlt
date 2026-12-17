@@ -59,7 +59,6 @@
     "Applying encryption...",
     "Unlocking...",
     "Continue",
-    "Nexus",
     "v{{version}} available",
     "View Update",
     "First-Time Walkthrough",
@@ -149,8 +148,6 @@
   ],
   "Diálogo Generator": [
     "sec",
-    "IDLE",
-    "RUNNING",
     "Idle",
     "Error"
   ],
@@ -242,25 +239,17 @@
     "User:Pass:Cookie",
     "user:pass:cookie"
   ],
-  "Página Changelog": [],
   "Página Live": [
     "Background"
   ],
   "Página Nexus": [
     "Stop",
     "Start",
-    "Auto Execute",
-    "Auto Relaunch",
-    "Command",
     "Commands",
     "Job ID",
     "Launch",
-    "No output",
-    "Output",
     "Remove",
-    "Send",
-    "Type",
-    "Per Instance"
+    "Type"
   ],
   "Página Settings": [
     "saving..."
@@ -282,7 +271,6 @@
     "Show Headers",
     "Transparent BG"
   ],
-  "Página WindowManagement": [],
   "Server List": [
     "Launching game...",
     "{{count}}d ago",
@@ -328,12 +316,9 @@
   "Settings › Content": [
     "Loading settings..."
   ],
-  "Settings › Developer": [],
-  "Settings › Generator": [],
   "Settings › KeepInGame": [
     "advanced"
   ],
-  "Settings › Launch": [],
   "Settings › Optimization": [
     "MB",
     "Normal"
@@ -433,7 +418,6 @@
     "Ocean",
     "Sunset"
   ],
-  "utils/quickAdd": [],
   "~ Backend (frase do Rust que a tela traduz)": [
     "restarting",
     "Field",
@@ -456,8 +440,7 @@
     "Max Instances",
     "Relaunch Delay",
     "Security",
-    "Social",
-    "Generator"
+    "Social"
   ],
   "~ Sem uso aparente (candidata a apagar)": [
     "Unblock"

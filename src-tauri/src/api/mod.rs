@@ -12,7 +12,7 @@ pub mod http_client;
 pub mod net_diag;
 pub mod roblox;
 pub mod roblox_status;
-#[cfg(any(feature = "webserver", feature = "nexus"))]
+#[cfg(feature = "webserver")]
 pub mod secret;
 pub mod secure_dns;
 #[cfg(feature = "webserver")]

@@ -10,11 +10,8 @@ export const RELEASE_BLOCKS = [
   b("meta", "free", null, "open", 1, [1, 2]),
   b("testes-frontend-win", "free", null, "open", 1, [8, 12]),
   b("build-padrao", "free", "standard", "open", 1, [8, 17]),
-  b("build-completa", "free", "full", "open", 1, [8, 17]),
   b("abrir-padrao", "free", "standard", "open", 2, [2, 5]),
   b("pilha-padrao", "free", "standard", "open", 2, [1, 3]),
-  b("abrir-completa", "free", "full", "open", 2, [2, 5]),
-  b("pilha-completa", "free", "full", "open", 2, [1, 3]),
   b("prateleira-gratis", "free", null, "open", 3, [1, 2]),
   // Grátis, no PC (o canário e o scan são privados ou lentos demais para o runner).
   b("abrir-no-pc", "free", null, "pc", 4, [2, 5]),
@@ -22,15 +19,10 @@ export const RELEASE_BLOCKS = [
   b("canario-gratis", "free", null, "pc", 4, [1, 3]),
   // PRO, no runner deste PC (os blocos andam em fila).
   b("build-pro-padrao", "pro", "standard", "runner", 1, [7, 15]),
-  b("build-pro-completa", "pro", "full", "runner", 1, [7, 15]),
   b("abrir-pro-padrao", "pro", "standard", "runner", 2, [1, 3]),
   b("pilha-pro-padrao", "pro", "standard", "runner", 2, [1, 3]),
   b("canario-pro-padrao", "pro", "standard", "runner", 2, [1, 3]),
   b("scan-pro-padrao", "pro", "standard", "runner", 2, [3, 10]),
-  b("abrir-pro-completa", "pro", "full", "runner", 2, [1, 3]),
-  b("pilha-pro-completa", "pro", "full", "runner", 2, [1, 3]),
-  b("canario-pro-completa", "pro", "full", "runner", 2, [1, 3]),
-  b("scan-pro-completa", "pro", "full", "runner", 2, [3, 10]),
   b("prateleira-pro", "pro", null, "runner", 3, [1, 3]),
 ];
 

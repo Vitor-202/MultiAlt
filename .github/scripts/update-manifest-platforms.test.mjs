@@ -83,32 +83,20 @@ describe("msiOnlyPlatforms aponta o updater para o setup de nome fixo", () => {
 });
 
 /**
- * Toda release escreve os quatro manifestos (15/11/2026). O app novo usa um
- * canal só, mas instalações antigas ainda leem `stable` ou `beta` (e os pares
- * `-nexus-ws` da completa). Antes do lançamento da 3.0.0 as releases antigas
- * vão ser apagadas: nenhum canal pode ficar apontando para uma delas.
+ * Toda release escreve os quatro manifestos (15/11/2026). Desde a 3.3.0 há uma
+ * edição só, e ela escreve os quatro, inclusive os `-nexus-ws` que a antiga
+ * completa instalada lê (migração por canal em single-edition-migration.test.mjs).
  */
 describe("updateManifestChannels", () => {
-  it("a padrão escreve stable e beta", () => {
-    expect(updateManifestChannels("standard")).toEqual(["stable", "beta"]);
-  });
-
-  it("a completa escreve os dois -nexus-ws", () => {
-    expect(updateManifestChannels("full")).toEqual(["stable-nexus-ws", "beta-nexus-ws"]);
-  });
-
-  it("as duas edições juntas cobrem os quatro canais, sem repetir", () => {
-    const all = [...updateManifestChannels("standard"), ...updateManifestChannels("full")];
-    expect(new Set(all).size).toBe(4);
-    expect([...all].sort()).toEqual([...ALL_UPDATE_MANIFEST_CHANNELS].sort());
-    expect([...ALL_UPDATE_MANIFEST_CHANNELS].sort()).toEqual(
-      ["beta", "beta-nexus-ws", "stable", "stable-nexus-ws"]
-    );
+  it("a edição única escreve os quatro canais, sem repetir", () => {
+    expect(updateManifestChannels("standard")).toEqual(["stable", "beta", "stable-nexus-ws", "beta-nexus-ws"]);
+    expect([...ALL_UPDATE_MANIFEST_CHANNELS].sort()).toEqual(["beta", "beta-nexus-ws", "stable", "stable-nexus-ws"]);
   });
 
   it("recusa edição desconhecida em vez de escrever num canal errado", () => {
     expect(() => updateManifestChannels("")).toThrow(/edition/i);
     expect(() => updateManifestChannels("beta")).toThrow(/edition/i);
+    expect(() => updateManifestChannels("full")).toThrow(/edition/i);
   });
 });
 
@@ -161,14 +149,13 @@ describe("manifest for a release that was a draft", () => {
     expect(m.platforms["windows-x86_64-msi"].url).toBe("https://github.com/o/r/releases/download/v3.0.1/MultiAlt_3.0.1_Full-Setup.msi");
   });
 
-  it("rebuilds either edition from the signature the published release keeps", async () => {
+  it("rebuilds the manifest from the signature the published release keeps", async () => {
     const { rebuildBaseManifest, signatureAssetName, buildEditionManifest } = await import("./update-manifest-platforms.mjs");
     expect(signatureAssetName("standard", TAG)).toBe("zz-MultiAlt_3.0.1_x64_en-US.msi.sig");
-    expect(signatureAssetName("full", TAG)).toBe("zz-MultiAlt_3.0.1_Full-Setup.msi.sig");
     const std = buildEditionManifest({ base: rebuildBaseManifest({ edition: "standard", repository: "o/r", tag: TAG, signature: " sig ", publishedAt: "2026-11-27T12:00:00Z" }), repository: "o/r", tag: TAG, release: { body: "b" } });
     expect(std.platforms["windows-x86_64-msi"]).toEqual({ signature: "sig", url: `https://github.com/o/r/releases/download/${TAG}/MultiAlt-Setup.msi` });
     expect(std.pub_date).toBe("2026-11-27T12:00:00Z");
-    const full = rebuildBaseManifest({ edition: "full", repository: "o/r", tag: TAG, signature: "f" });
-    expect(full.platforms["windows-x86_64-msi"].url).toBe(`https://github.com/o/r/releases/download/${TAG}/MultiAlt-Full-Setup.msi`);
+    expect(() => signatureAssetName("full", TAG)).toThrow(/edition/i);
   });
+
 });

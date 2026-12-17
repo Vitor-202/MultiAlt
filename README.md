@@ -5,8 +5,6 @@
 
 <p align="center">
   <a href="https://multialt.net/get/readme/"><img src="Images/download-button.svg" alt="Download for Windows (.msi installer)" width="380"></a>
-  &nbsp;
-  <a href="https://github.com/luanmacea/MultiAlt/releases/latest/download/MultiAlt-Full-Setup.msi"><img src="Images/download-full-button.svg" alt="Download full version (Nexus and web server)" width="380"></a>
   <br>
   <sub>Windows 10/11 · <a href="https://multialt.net/">🌐 website</a> · <a href="https://www.youtube.com/@MultiAltApp">▶ YouTube</a> · <a href="https://www.instagram.com/multialt.app/">📷 Instagram</a> · <a href="https://www.tiktok.com/@multialt.app">🎵 TikTok</a> · <a href="https://discord.gg/NPvyWgKbfH">💬 Discord</a></sub>
 </p>
@@ -106,7 +104,7 @@ Arrange every Roblox window in a grid across the monitors you choose, with the b
 Install Roblox builds side by side and choose the one to launch. Finds Bloxstrap, Fishstrap and Voidstrap installs.
 
 ### Pre-launch isolation
-Clears Roblox's cache and logs before each launch, and can change this PC's MachineGuid and MAC address with a backup you can restore, so accounts stay separate (Windows, only when no client is open).
+Clears Roblox's cache and logs before each launch, so accounts stay separate (Windows, only when no client is open).
 
 ### One-click optimization
 Easy setup checks your PC and applies a lighter setup to every client in one click, with one click to undo.
@@ -161,8 +159,6 @@ Save all your accounts to a file, protected by a password or not, and bring them
 
 ### Backups (create and restore) `PRO`
 
-### Sign-up autofill `PRO`
-
 ### Batch actions `PRO`
 
 ### Roblox groups `PRO`
@@ -172,8 +168,8 @@ Save all your accounts to a file, protected by a password or not, and bring them
 ### JavaScript scripts
 JavaScript automation inside the manager (sandboxed, with per-script permissions) using the `ram.*` API.
 
-### Local Web API / Nexus
-Local HTTP API and a WebSocket server for external tools and `Nexus.lua` (in the full installer only).
+### Local Web API
+Local HTTP API for your own scripts and tools.
 
 ### Python automation `PRO`
 
