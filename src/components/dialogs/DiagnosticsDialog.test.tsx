@@ -179,12 +179,12 @@ describe("DiagnosticsDialog — the task list while it runs", () => {
   it("explains a refused repair in the screen's language", async () => {
     setInvokeHandler((cmd) => {
       if (cmd === "run_browser_diagnostics") return [{ id: "browserRoblox", status: "problem", reason: "timeout" }];
-      throw "repairRefusedSignup";
+      throw "repairRefusedLoginWindow";
     });
     render(<DiagnosticsDialog kind="browser" open onClose={() => {}} />);
     expect(await screen.findByText("The Roblox login page never answered")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Repair/ }));
-    expect(await screen.findByText(/An account creation is running/)).toBeInTheDocument();
+    expect(await screen.findByText(/A login window is open/)).toBeInTheDocument();
   });
 
   it("never offers Repair in the launch check", async () => {

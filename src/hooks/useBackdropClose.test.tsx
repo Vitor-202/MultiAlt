@@ -129,7 +129,7 @@ describe("backdrop guard", () => {
   });
 
   it("finds the app's modal backdrops", () => {
-    expect(overlays.length).toBeGreaterThanOrEqual(10);
+    expect(overlays.length).toBeGreaterThanOrEqual(9);
   });
 
   it.each(overlays.map((o) => [o.file, o.tag] as const))(

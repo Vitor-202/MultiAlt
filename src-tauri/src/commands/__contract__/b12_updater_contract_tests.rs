@@ -22,19 +22,15 @@ fn v(raw: &str) -> semver::Version {
 fn b12_channel_constants_keep_their_values() {
     assert_eq!(UPDATER_RELEASE_CHANNEL, "beta");
     assert_eq!(PRO_FEATURE_CHANNEL, "pro");
-    assert_eq!(PRO_STANDARD_FEATURE_CHANNEL, "pro-standard");
+    assert_eq!(FREE_FEATURE_CHANNEL, "standard");
     assert_eq!(LICENSE_ENDED, "license_ended");
     assert_eq!(LICENSE_REQUIRED, "license_required");
 }
 
 #[test]
 fn b12_the_running_edition_comes_from_the_compiled_features() {
-    let expected = match (false, cfg!(feature = "full")) {
-        (true, true) => "pro",
-        (true, false) => "pro-standard",
-        (false, true) => "nexus-ws",
-        (false, false) => "standard",
-    };
+    // Uma edição só desde a 3.3.0: a grátis ou a PRO.
+    let expected = if false { "pro" } else { "standard" };
     assert_eq!(RUNNING_FEATURE_CHANNEL, expected);
     assert_eq!(get_running_feature_channel(), expected);
 }
@@ -73,20 +69,19 @@ fn b12_feature_channel_vocabulary() {
         ("standard", "standard"),
         ("", "standard"),
         ("whatever", "standard"),
+        // 3.3.0: the old complete edition reads as the single edition.
         (" nexus-ws", "standard"),
-        ("nexus-ws", "nexus-ws"),
-        ("NEXUS-WS", "nexus-ws"),
-        ("nexus", "nexus-ws"),
-        ("NEXUS", "nexus-ws"),
-        ("full", "nexus-ws"),
-        ("Full", "nexus-ws"),
+        ("nexus-ws", "standard"),
+        ("NEXUS-WS", "standard"),
+        ("nexus", "standard"),
+        ("full", "standard"),
         ("pro", "pro"),
         ("PRO", "pro"),
         ("pro-full", "pro"),
         ("pro-nexus-ws", "pro"),
         ("PRO-NEXUS-WS", "pro"),
-        ("pro-standard", "pro-standard"),
-        ("PRO-STANDARD", "pro-standard"),
+        ("pro-standard", "pro"),
+        ("PRO-STANDARD", "pro"),
     ] {
         assert_eq!(normalize_updater_feature_channel(raw), want, "{raw:?}");
     }
@@ -101,8 +96,6 @@ fn b12_free_channels_read_the_public_manifest_branch() {
     for (release, feature, channel) in [
         ("stable", "standard", "stable"),
         ("beta", "standard", "beta"),
-        ("stable", "nexus-ws", "stable-nexus-ws"),
-        ("beta", "nexus-ws", "beta-nexus-ws"),
     ] {
         let url = update_endpoint(release, feature).unwrap();
         assert_eq!(url.as_str(), format!("{PUBLIC_MANIFESTS}{channel}/latest.json"), "{release}/{feature}");
@@ -113,7 +106,7 @@ fn b12_free_channels_read_the_public_manifest_branch() {
 fn b12_pro_channels_read_the_license_server_with_the_updater_variables() {
     assert_eq!(crate::license::client::LICENSE_API_BASE, "https://api.multialt.net");
     for release in ["stable", "beta"] {
-        for channel in ["pro", "pro-standard"] {
+        for channel in ["pro"] {
             let url = update_endpoint(release, channel).unwrap();
             assert_eq!(
                 url.as_str(),
@@ -127,7 +120,7 @@ fn b12_pro_channels_read_the_license_server_with_the_updater_variables() {
 #[test]
 fn b12_no_channel_reads_the_upstream_or_the_private_repository() {
     for release in ["stable", "beta"] {
-        for feature in ["standard", "nexus-ws", "pro", "pro-standard"] {
+        for feature in ["standard", "pro"] {
             let url = update_endpoint(release, feature).unwrap().as_str().to_ascii_lowercase();
             // Built in pieces: src/repoOwnership.test.ts bans the literal names.
             let upstream_owner = ["ni", "ccs", "projects"].concat();
@@ -143,15 +136,7 @@ fn b12_no_channel_reads_the_upstream_or_the_private_repository() {
 
 #[test]
 fn b12_a_newer_version_is_always_offered_and_an_older_one_never() {
-    for (running, wanted) in [
-        ("standard", "standard"),
-        ("standard", "nexus-ws"),
-        ("nexus-ws", "standard"),
-        ("pro", "pro"),
-        ("pro", "pro-standard"),
-        ("standard", "pro"),
-        ("pro", "nexus-ws"),
-    ] {
+    for (running, wanted) in [("standard", "standard"), ("pro", "pro"), ("standard", "pro"), ("pro", "standard")] {
         for allow in [false, true] {
             assert!(update_is_offered(&v("1.4.0"), &v("1.5.0"), running, wanted, allow), "{running}->{wanted} {allow}");
             assert!(update_is_offered(&v("1.4.0"), &v("1.4.1"), running, wanted, allow));
@@ -164,22 +149,13 @@ fn b12_a_newer_version_is_always_offered_and_an_older_one_never() {
 #[test]
 fn b12_the_same_version_is_offered_only_for_an_edition_switch_asked_by_the_person() {
     let same = v("2.1.0");
-    // Asked (manual check / switch): another edition at the same version counts.
-    for (running, wanted) in [
-        ("standard", "nexus-ws"),
-        ("nexus-ws", "standard"),
-        ("standard", "pro"),
-        ("nexus-ws", "pro-standard"),
-        ("pro", "pro-standard"),
-        ("pro-standard", "pro"),
-        ("pro", "nexus-ws"),
-        ("pro-standard", "standard"),
-    ] {
+    // Asked (Update to PRO / back to free): the other edition at the same version counts.
+    for (running, wanted) in [("standard", "pro"), ("pro", "standard")] {
         assert!(update_is_offered(&same, &same, running, wanted, true), "{running}->{wanted}");
         assert!(!update_is_offered(&same, &same, running, wanted, false), "{running}->{wanted} automatic");
     }
     // Same edition, same version: up to date, asked or not.
-    for edition in ["standard", "nexus-ws", "pro", "pro-standard"] {
+    for edition in ["standard", "pro"] {
         assert!(!update_is_offered(&same, &same, edition, edition, true));
         assert!(!update_is_offered(&same, &same, edition, edition, false));
     }
@@ -187,40 +163,10 @@ fn b12_the_same_version_is_offered_only_for_an_edition_switch_asked_by_the_perso
 
 #[test]
 fn b12_a_pro_build_only_ever_checks_its_own_pro_channel() {
-    for running in ["pro", "pro-standard"] {
-        for requested in ["standard", "nexus-ws", "pro", "pro-standard"] {
-            assert_eq!(effective_feature_channel(requested, running), running, "{requested} on {running}");
-        }
+    for requested in ["standard", "pro"] {
+        assert_eq!(effective_feature_channel(requested, "pro"), "pro", "{requested} on pro");
     }
-    for running in ["standard", "nexus-ws"] {
-        for requested in ["standard", "nexus-ws"] {
-            assert_eq!(effective_feature_channel(requested, running), requested, "{requested} on {running}");
-        }
-    }
-}
-
-#[test]
-fn b12_update_to_pro_installs_the_pro_edition_asked_or_the_matching_one() {
-    let cases: [(Option<&str>, &str, &str); 14] = [
-        (Some("pro-standard"), "standard", "pro-standard"),
-        (Some("pro-standard"), "nexus-ws", "pro-standard"),
-        (Some("pro"), "standard", "pro"),
-        (Some("PRO"), "standard", "pro"),
-        (Some("pro-full"), "standard", "pro"),
-        (Some("pro-standard"), "pro", "pro-standard"),
-        (Some("pro"), "pro-standard", "pro"),
-        (None, "standard", "pro-standard"),
-        (None, "nexus-ws", "pro"),
-        (None, "pro", "pro"),
-        (None, "pro-standard", "pro-standard"),
-        // A free edition asked here never leaves PRO: the matching one wins.
-        (Some("nexus-ws"), "standard", "pro-standard"),
-        (Some("standard"), "nexus-ws", "pro"),
-        (Some(""), "nexus-ws", "pro"),
-    ];
-    for (asked, running, want) in cases {
-        assert_eq!(pro_upgrade_target(asked, running), want, "{asked:?} on {running}");
-    }
+    assert_eq!(effective_feature_channel("standard", "standard"), "standard");
 }
 
 #[test]
@@ -317,7 +263,7 @@ fn b12_progress_and_check_payloads_keep_their_json_shape() {
         date: "2026-11-15 12:00:00.0 +00:00:00".into(),
         body: "## What's Changed".into(),
         release_channel: "beta".into(),
-        feature_channel: "nexus-ws".into(),
+        feature_channel: "standard".into(),
     })
     .unwrap();
     assert_eq!(
@@ -328,7 +274,7 @@ fn b12_progress_and_check_payloads_keep_their_json_shape() {
             "date": "2026-11-15 12:00:00.0 +00:00:00",
             "body": "## What's Changed",
             "releaseChannel": "beta",
-            "featureChannel": "nexus-ws",
+            "featureChannel": "standard",
         })
     );
 }
@@ -450,7 +396,8 @@ fn b12_command_names_and_ipc_arguments() {
     assert_eq!(ret, "->Result<(),String>");
 
     let (p, ret) = command_params(&src, "license_upgrade_to_pro");
-    assert_eq!(ipc_args(&p), vec![s("edition", "Option<String>")]);
+    // 3.3.0: one PRO edition, nothing to pick.
+    assert!(ipc_args(&p).is_empty());
     assert_eq!(ret, "->Result<(),String>");
 
     let (p, ret) = command_params(&src, "get_running_feature_channel");

@@ -158,12 +158,12 @@
     {
       "host": "localhost",
       "kind": "local",
-      "reason": "Local web server and Nexus WebSocket shown to the user."
+      "reason": "Local web server address shown to the user."
     },
     {
       "host": "127.0.0.1",
       "kind": "local",
-      "reason": "Local servers: web server, Nexus WebSocket, Chrome DevTools, script bridge examples."
+      "reason": "Local servers: web server, Chrome DevTools, script bridge examples."
     },
     {
       "host": "example.com",
@@ -184,7 +184,6 @@
     }
   ],
   "notHostConstants": {
-    "NEXUS_LUA_HOST_LINE": "A line of the embedded Nexus.lua (local NEXUS_HOST = \"\"), not a host.",
     "DATA_DOMAIN": "Cryptographic domain separation label of the licence data, not a host.",
     "PASS_DOMAIN": "Cryptographic domain separation label of the licence pass, not a host.",
     "REFUSAL_DOMAIN": "Cryptographic domain separation label of the licence refusal, not a host.",

@@ -616,8 +616,8 @@ fn staging_path_for(target: &std::path::Path) -> Result<(PathBuf, String), Strin
 /// Contador das pastas temporárias de instalação (`staging_path_for`).
 static STAGING_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-/// Uma trava por pasta de destino: duas instalações da mesma build (a tela e o
-/// ExecutorVersion, ou um clique duplo) rodam uma depois da outra. Só o
+/// Uma trava por pasta de destino: duas instalações da mesma build (duas telas,
+/// ou um clique duplo) rodam uma depois da outra. Só o
 /// `install_version` usa; o launch tem a dele (`BUILD_INSTALL_LOCK`, outra
 /// raiz) e nunca espera por esta.
 fn install_lock_for(target: &std::path::Path) -> std::sync::Arc<tokio::sync::Mutex<()>> {
@@ -1056,8 +1056,8 @@ pub async fn check_catalog_versions(
 mod win_versions_tests {
     use super::*;
 
-    /// Duas instalações da mesma build começadas juntas (a tela e o
-    /// ExecutorVersion) nunca dividem a pasta temporária nem o `.old-`.
+    /// Duas instalações da mesma build começadas juntas (duas telas, ou um
+    /// clique duplo) nunca dividem a pasta temporária nem o `.old-`.
     #[test]
     fn two_stagings_of_the_same_target_never_share_a_name() {
         let target = std::path::Path::new("C:/RobloxVersions/LIVE/version-abc");

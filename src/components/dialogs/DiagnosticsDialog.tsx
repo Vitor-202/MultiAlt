@@ -26,7 +26,7 @@ function kindCopy(kind: CheckKind, t: (text: string) => string) {
         command: "run_browser_diagnostics",
         title: t("Login browser check"),
         intro: t(
-          "Checks the browser used for logins and account creation: which one opens, whether it answers and whether the Roblox page loads. It opens a test window for a few seconds and downloads nothing."
+          "Checks the browser used for logins: which one opens, whether it answers and whether the Roblox page loads. It opens a test window for a few seconds and downloads nothing."
         ),
         problem: t("Found a problem that stops the login browser."),
         steps: browserCheckSteps(t),
@@ -52,7 +52,6 @@ export function needsBrowserRepair(checks: DiagnosticCheck[] | null): boolean {
 
 /** O Reparar recusado devolve um código (`chromium/diagnose.rs`); a frase sai daqui. */
 function repairErrorText(error: string, t: (text: string) => string): string {
-  if (error.includes("repairRefusedSignup")) return t("An account creation is running. Stop it first, then repair.");
   if (error.includes("repairRefusedLoginWindow")) return t("A login window is open. Close it first, then repair.");
   return error;
 }

@@ -174,26 +174,27 @@ describe("the error of an attempt", () => {
 /** Mesma regra de `reconnect_enabled` (commands/reconnect.rs). */
 describe("reconnectChoice", () => {
   it("follows the default without a field on the account", () => {
-    expect(reconnectChoice({}, true, false)).toEqual({
+    expect(reconnectChoice({}, true)).toEqual({
       own: null,
       globalDefault: true,
-      nexusForced: false,
       effective: true,
     });
-    expect(reconnectChoice(undefined, false, false).effective).toBe(false);
+    expect(reconnectChoice(undefined, false).effective).toBe(false);
   });
 
   it("the account's field wins over the default", () => {
-    expect(reconnectChoice({ AutoReconnect: "false" }, true, false)).toMatchObject({ own: false, effective: false });
-    expect(reconnectChoice({ AutoReconnect: "true" }, false, false)).toMatchObject({ own: true, effective: true });
+    expect(reconnectChoice({ AutoReconnect: "false" }, true)).toMatchObject({ own: false, effective: false });
+    expect(reconnectChoice({ AutoReconnect: "true" }, false)).toMatchObject({ own: true, effective: true });
   });
 
-  it("Nexus AutoRelaunch turns it on over both", () => {
-    expect(reconnectChoice({ AutoReconnect: "false" }, false, true)).toMatchObject({ own: false, effective: true });
+  // 3.3.0 (16/12/2026): o Nexus saiu; nada mais liga a reconexão por cima da escolha da conta.
+  it("nothing forces it on over the account's choice", () => {
+    expect(reconnectChoice({ AutoReconnect: "false" }, false)).toMatchObject({ own: false, effective: false });
+    expect("nexusForced" in reconnectChoice({}, true)).toBe(false);
   });
 
   it("an unknown value counts as no choice", () => {
-    expect(reconnectChoice({ AutoReconnect: "yes" }, true, false).own).toBeNull();
+    expect(reconnectChoice({ AutoReconnect: "yes" }, true).own).toBeNull();
   });
 });
 

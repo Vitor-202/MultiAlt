@@ -243,7 +243,7 @@ export function AccountsTab({ s }: { s: UseSettingsReturn }) {
       <SettingsGroup id="accounts-login-browser" title={t("Login browser")}>
       <Toggle
         label="Keep browser data between uses"
-        description="Off by default: every login, account creation and account opened in the browser starts in a clean profile, and nothing is kept once the window closes. On, the browser keeps its profile between sign-ins (cookies and site choices), but every account goes through the same profile."
+        description="Off by default: every login and account opened in the browser starts in a clean profile, and nothing is kept once the window closes. On, the browser keeps its profile between sign-ins (cookies and site choices), but every account goes through the same profile."
         checked={s.getBool("Login", "PersistentProfile")}
         onChange={(on) => s.setBool("Login", "PersistentProfile", on)}
       />

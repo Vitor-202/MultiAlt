@@ -44,7 +44,7 @@ export interface CodeEditorProps {
   ariaLabel: string;
   onChange: (text: string) => void;
   onSave: () => void;
-  /** The language mode; Python when omitted (the Nexus scripts pass Lua). */
+  /** The language mode; Python when omitted. */
   language?: Extension;
 }
 

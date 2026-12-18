@@ -101,7 +101,7 @@ describe("D2 — skipping hides the banner", () => {
   });
 
   it("the skip is per channel pair", () => {
-    localStorage.setItem("skipped-update-version:beta:nexus-ws", "0.1.7");
+    localStorage.setItem("skipped-update-version:stable:standard", "0.1.7");
     setStore({ updateInfo: INFO });
     render(<UpdateBanner />);
     expect(screen.getByText("v0.1.7 available")).toBeInTheDocument();

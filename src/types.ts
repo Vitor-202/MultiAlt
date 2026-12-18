@@ -982,92 +982,15 @@ export interface PickedServer {
   regionFallback: boolean;
 }
 
-// ── Criação de contas no navegador ───────────────────────────────────────────
+// ── Arquivo de resgate de antes ──────────────────────────────────────────────
 
 /**
- * Conta que nasceu no Roblox (criador de contas ou gerador) e não pôde ser
- * gravada na lista (`UnsavedAccount` em data/accounts/rescue.rs, evento
- * `account-not-saved`). O backend já a gravou no arquivo de resgate antes de
- * avisar; a tela mostra usuário e senha até a pessoa fechar o aviso.
- */
-export interface UnsavedAccount {
-  username: string;
-  password: string;
-  userId: number | null;
-  /** Por que a gravação falhou. */
-  reason: string;
-  /** Onde o resgate foi gravado; `null` quando nem ele pôde ser gravado. */
-  rescueFile: string | null;
-  rescueError: string | null;
-  /**
-   * Conta possível: o cadastro terminou antes de o app ver o cookie (navegador
-   * fechado, "Parar", tempo esgotado). A conta pode existir no Roblox; o
-   * resgate leva só usuário e senha.
-   */
-  possible?: boolean;
-}
-
-/**
- * Se as contas novas podem ser gravadas agora e se ficou um arquivo de resgate
- * de antes (`NewAccountsSaveState` em data/accounts/rescue.rs, comando
- * `get_new_accounts_save_state`). Só o caminho do arquivo, nunca o conteúdo.
+ * Se ficou um arquivo de resgate de uma versão anterior (`NewAccountsSaveState`
+ * em data/accounts/rescue.rs, comando `get_new_accounts_save_state`). Só o
+ * caminho do arquivo, nunca o conteúdo.
  */
 export interface NewAccountsSaveState {
-  canSave: boolean;
-  /** Por que não (em inglês, do backend). */
-  reason: string | null;
   rescueFile: string | null;
-}
-
-/** Evento do backend com a conta criada e não guardada. */
-export const ACCOUNT_NOT_SAVED_EVENT = "account-not-saved";
-
-/** Identidade gerada para um cadastro (`SignupIdentity` no backend). */
-export interface SignupIdentity {
-  username: string;
-  password: string;
-  /** Dia com dois dígitos, como o `<select>` do Roblox espera. */
-  day: string;
-  /** Mês em três letras em inglês — é o `value` do `<select>`, não o rótulo. */
-  month: string;
-  year: string;
-  gender: string;
-}
-
-/** Estado da sessão de cadastro (evento `signup-progress`). */
-export interface SignupStatus {
-  active: boolean;
-  /** Conta atual (1-based) e total pedido. */
-  current: number;
-  total: number;
-  created: number;
-  /** `idle` | `opening` | `filling` | `waiting-user` | `saving` | `stopping` | `done` | `error` */
-  phase: string;
-  identity: SignupIdentity | null;
-  /** O último erro em inglês (para quem não traduz). */
-  lastError: string | null;
-  /**
-   * A mesma frase como chave do catálogo + valores (como as linhas do
-   * Console): a tela traduz. Ausente/`null` = texto de fora, mostrado cru.
-   */
-  lastErrorKey?: string | null;
-  lastErrorParams?: Record<string, unknown> | null;
-  createdUsernames: string[];
-  /**
-   * Um aviso do Roblox no navegador que só a pessoa pode responder (termos,
-   * idade/consentimento, verificação, CAPTCHA, cookies, outro). O app nunca o
-   * aceita; mostra em destaque e traz a janela para a frente.
-   */
-  attention?: SignupPrompt | null;
-  /** O último aviso bobo (só um X ou "Agora não") que o app fechou. */
-  lastDismissed?: string | null;
-}
-
-/** `kind`: `terms` | `age-consent` | `verification` | `captcha` | `cookies` | `other`. */
-export interface SignupPrompt {
-  kind: string;
-  /** O texto do aviso, como o Roblox mostrou. */
-  text: string;
 }
 
 /**

@@ -12,18 +12,16 @@ crate-type = ["lib", "cdylib", "staticlib"]
 tauri-build = { version = "2", features = [] }
 
 [features]
-# As duas edições publicadas (ver docs/development.md, "As duas edições"):
-# - padrão (`MultiAlt-Setup.msi`): `--no-default-features --features standard`;
-# - completa (`MultiAlt_<v>_Full-Setup.msi`): `--features full`.
-# Decisão do dono (10/10/2026): a padrão leva tudo, menos o que faz o scan
-# marcá-la. A lista do que ela leva mora aqui, na feature `standard` — o
-# workflow não tem lista própria. `full` = `standard` + o que fica só na
-# completa (hoje Nexus e Web API). Feature nova entra no `standard` se puder ir
-# para as duas edições, ou direto no `full` se for segurada por marcação de
-# scanner; o release-workflow.test.mjs falha se alguma ficar fora do `full`.
-default = ["full"]
-standard = ["avatar-batch", "window-snapshot", "roblox-web", "memory-trim", "rich-presence"]
-full = ["standard", "nexus", "webserver"]
+# Uma edição só desde a 3.3.0 (decisão do dono, 16/12/2026; ver
+# docs/development.md, "A edição única"): `standard` é o que toda build leva,
+# grátis (`MultiAlt-Setup.msi`) e PRO (`standard,pro`). A edição completa
+# (`full`, com o Nexus) saiu; o Web server, que só ela tinha, entrou no
+# `standard`. Feature nova entra no `standard`; se o scan de antivírus marcar a
+# edição, ela sai do `standard` e fica fora das builds publicadas até ser
+# resolvida (decisão do dono). O release-workflow.test.mjs falha se alguma
+# feature publicável ficar fora do `standard`.
+default = ["standard"]
+standard = ["avatar-batch", "window-snapshot", "roblox-web", "memory-trim", "rich-presence", "webserver"]
 # Fallback de TLS (08/12/2026, ticket da Turquia): quando o handshake do
 # SChannel com o Roblox falha, o pedido é repetido pelo rustls + aws-lc-rs
 # (ClientHello com a chave híbrida X25519MLKEM768) e, dando certo, o rustls
@@ -32,9 +30,8 @@ full = ["standard", "nexus", "webserver"]
 # `check-stack-frames` (limite 160 KB, crash 0xc00000fd de 08/12) reprova os exes. Religar = pôr de volta no `standard`
 # depois de provar em que thread roda e de isentar o símbolo no portão. Nunca saiu numa versão (3.1.0 não tem).
 rustls-pq = ["dep:rustls-pq", "dep:rustls-platform-verifier", "reqwest/rustls-tls-no-provider"]
-# Só na edição completa.
-nexus = []
-# Só na edição completa.
+# Servidor HTTP local opcional (api/server/). Na edição única (via `standard`)
+# desde a 3.3.0; até a 3.2.x só a completa o tinha.
 webserver = ["dep:axum"]
 # Distribuir avatares salvos entre várias contas (resgate dos itens gratuitos
 # + vestir). Nas duas edições desde 08/10/2026 (via `standard`).
@@ -66,7 +63,7 @@ roblox-web = ["dep:webview2-com", "dep:windows"]
 # Discord Rich Presence (docs/features/discord-presence.md): named pipe local
 # `discord-ipc-N` aberto com `std::fs`, sem crate novo. Desligado por padrão e
 # sem ID de app (decisão D5). Entra no `standard` se o scan limpar; se for
-# marcado, sai do `standard` e fica só no `full` (uma linha aqui).
+# marcado, sai do `standard` (uma linha aqui).
 rich-presence = []
 
 [dependencies]

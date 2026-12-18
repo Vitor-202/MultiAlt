@@ -58,7 +58,7 @@ beforeEach(() => {
   resetPromptMocks();
   localStorage.clear();
   vi.mocked(openUpgradeDialog).mockClear();
-  setInvokeMap({ get_pc_specs: SAMPLE_PC, get_nexus_accounts: [] });
+  setInvokeMap({ get_pc_specs: SAMPLE_PC });
 });
 afterEach(() => {
   cleanup();
@@ -229,7 +229,7 @@ describe("Easy setup in the free build: Find my maximum, Extreme efficiency and 
 
   it("Most accounts at a high count warns about the low frame rate here too", async () => {
     // 5 FPS só quando abre mais contas: a CPU é o limite (16/11/2026).
-    setInvokeMap({ get_pc_specs: { ...SAMPLE_PC, logicalThreads: 4, ramTotalMb: 65536, ramFreeMb: 60000, commitLimitMb: 131072, vramMb: 12288 }, get_nexus_accounts: [] });
+    setInvokeMap({ get_pc_specs: { ...SAMPLE_PC, logicalThreads: 4, ramTotalMb: 65536, ramFreeMb: 60000, commitLimitMb: 131072, vramMb: 12288 } });
     renderFree();
     await screen.findByText("Intel Core i7-7700");
     await userEvent.click(screen.getByRole("radio", { name: /Most accounts/ }));

@@ -4,7 +4,7 @@
 // O lote mora em `avatar_batch.rs` e só entra na edição completa (feature
 // `avatar-batch`). Na padrão, os três comandos dele existem com o mesmo nome e
 // respondem `AVATAR_BATCH_DISABLED_ERR` (o estado volta sempre parado) — mesmo
-// padrão do Nexus e do Web Server em `services.rs`.
+// padrão do Web Server em `services.rs`.
 
 #[derive(Debug, Clone, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -5,8 +5,7 @@
 //! * the command line and the profile folder (`spawn_chrome`, `chrome_args`,
 //!   `prepare_profile`): what the browser process is started with;
 //! * `CdpClient`, a small JSON-over-WebSocket client for one page target, with
-//!   the handful of commands the login, the account window and the account
-//!   creator need.
+//!   the handful of commands the login and the account window need.
 //!
 //! The debug port only exists when a caller asks for it, it is random, and it
 //! only listens on the loopback address: the protocol has no password, so any

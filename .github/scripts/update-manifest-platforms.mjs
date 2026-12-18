@@ -22,7 +22,7 @@ export const STABLE_MSI_NAME = "MultiAlt-Setup.msi";
  * que o tauri-action sobe é byte a byte o `MultiAlt-Setup.msi` (o "en-US" é só o
  * idioma da janela do instalador). A cópia com versão sai da release, então o
  * updater baixa o de nome fixo da mesma tag; a assinatura é do conteúdo e vale
- * igual. O MSI da edição completa (`MultiAlt-Full-Setup.msi`, um arquivo só desde a 3.0.1) é outro arquivo e fica.
+ * igual.
  */
 export function toStableMsiUrl(url) {
   return url.replace(/\/MultiAlt_[^/]*_x64_en-US\.msi$/, `/${STABLE_MSI_NAME}`);
@@ -42,28 +42,25 @@ export function msiOnlyPlatforms(platforms) {
 }
 
 /**
- * Canais do updater de cada edicao gratis (`resolve_manifest_channel` em
- * src-tauri/src/commands/updater.rs). Desde 15/11/2026 **toda** release
- * escreve os quatro: o app novo so consulta um canal, mas instalacoes antigas
- * ainda leem `stable` ou `beta` (e os pares `-nexus-ws` da completa). Se um
- * canal ficasse apontando para uma release antiga, apagar essa release
- * deixaria quem le aquele canal sem atualizacao. O canal da release
- * (beta/stable) continua no titulo e na tag, mas nao escolhe mais o manifesto.
+ * Canais do updater (`update_endpoint` em src-tauri/src/commands/updater.rs).
+ * Desde a 3.3.0 (dono, 16/12/2026) ha uma edicao so, e ela escreve os quatro
+ * canais: o app novo so consulta `stable`/`beta`, mas toda instalacao antiga
+ * continua lendo o endereco dela, inclusive a antiga edicao completa
+ * (`stable-nexus-ws`/`beta-nexus-ws`). Os quatro recebem o MESMO instalador,
+ * para que toda instalada chegue a edicao unica. Os enderecos estao congelados
+ * em src-tauri/src/commands/__contract__/fixtures/legacy_update_endpoints.json
+ * (teste: single-edition-migration.test.mjs). Nunca tire um canal daqui.
  */
 const EDITION_CHANNELS = {
-  standard: ["stable", "beta"],
-  full: ["stable-nexus-ws", "beta-nexus-ws"],
+  standard: ["stable", "beta", "stable-nexus-ws", "beta-nexus-ws"],
 };
 
-export const ALL_UPDATE_MANIFEST_CHANNELS = Object.freeze([
-  ...EDITION_CHANNELS.standard,
-  ...EDITION_CHANNELS.full,
-]);
+export const ALL_UPDATE_MANIFEST_CHANNELS = Object.freeze([...EDITION_CHANNELS.standard]);
 
 export function updateManifestChannels(edition) {
   const channels = EDITION_CHANNELS[String(edition || "").toLowerCase()];
   if (!channels) {
-    throw new Error(`Unknown release edition "${edition}" (expected standard or full)`);
+    throw new Error(`Unknown release edition "${edition}" (expected standard)`);
   }
   return [...channels];
 }
@@ -127,18 +124,18 @@ export function buildEditionManifest({ base, repository, tag, release }) {
  */
 export function rebuildBaseManifest({ edition, repository, tag, signature, publishedAt }) {
   const core = tag.replace(/^v/, "").replace(/-.*$/, "");
-  // A completa num arquivo só desde a 3.0.1 (29/11/2026), com nome fixo como a padrão.
-  const file = String(edition) === "full" ? "MultiAlt-Full-Setup.msi" : STABLE_MSI_NAME;
+  updateManifestChannels(edition);
   return {
     version: core,
     notes: "",
     pub_date: publishedAt || undefined,
-    platforms: { "windows-x86_64-msi": { signature: signature.trim(), url: finalDownloadUrl(repository, tag, file) } },
+    platforms: { "windows-x86_64-msi": { signature: signature.trim(), url: finalDownloadUrl(repository, tag, STABLE_MSI_NAME) } },
   };
 }
 
 /** Nome do anexo com a assinatura que `rebuildBaseManifest` usa. */
 export function signatureAssetName(edition, tag) {
+  updateManifestChannels(edition);
   const core = tag.replace(/^v/, "").replace(/-.*$/, "");
-  return String(edition) === "full" ? `zz-MultiAlt_${core}_Full-Setup.msi.sig` : `zz-MultiAlt_${core}_x64_en-US.msi.sig`;
+  return `zz-MultiAlt_${core}_x64_en-US.msi.sig`;
 }

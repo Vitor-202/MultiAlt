@@ -365,11 +365,6 @@ export function createStoreValue(overrides: Partial<StoreValue> = {}): StoreValu
     closeAfkMode: vi.fn(),
     openBottingDialog: vi.fn(),
     bottingStatus: null,
-    generatorDialogOpen: false,
-    openGeneratorDialog: vi.fn(),
-    setGeneratorDialogOpen: vi.fn(),
-    unsavedAccounts: [],
-    dismissUnsavedAccounts: vi.fn(),
     versionsDialogOpen: false,
     setVersionsDialogOpen: vi.fn(),
     diagnosticsOpen: false,
@@ -389,7 +384,6 @@ export function createStoreValue(overrides: Partial<StoreValue> = {}): StoreValu
     missingAssets: null,
     setMissingAssets: vi.fn(),
 
-    setNexusOpen: vi.fn(),
     setScriptsOpen: vi.fn(),
 
     runningFeatureChannel: "standard",
@@ -398,8 +392,6 @@ export function createStoreValue(overrides: Partial<StoreValue> = {}): StoreValu
     updateDialogOpen: false,
     setUpdateDialogOpen: vi.fn(),
     checkForUpdates: vi.fn(async () => false),
-    switchToCompleteEdition: vi.fn(async () => true),
-    switchEdition: vi.fn(async () => "started" as const),
     openUpdatePreviewDialog: vi.fn(),
 
     openLoginBrowser: vi.fn(async () => {}),

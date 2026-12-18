@@ -432,7 +432,7 @@ fn afk_move_counts(outcome: AfkMoveOutcome, move_only: bool) -> bool {
 }
 
 /// Um `MoveTo`: primeiro o movimento injetado; recusado, o cursor é posto no
-/// ponto. Medido em 04/12/2026 num PC com driver de anti-cheat (Riot Vanguard):
+/// ponto. Medido em 04/12/2026 num PC com driver de proteção de jogos (Riot Vanguard):
 /// o Windows recusava todo movimento de mouse injetado (absoluto e relativo,
 /// `ERROR_INVALID_PARAMETER`) e aceitava botão e tecla; com o cursor posto no
 /// ponto o clique saiu em 4 de 4 visitas. Puro (os dois passos vêm de fora).
@@ -5147,7 +5147,7 @@ mod afk_cover_rescue_tests {
     }
 }
 
-/// 04/12/2026: num PC com driver de anti-cheat carregado (Riot Vanguard), o
+/// 04/12/2026: num PC com driver de proteção de jogos carregado (Riot Vanguard), o
 /// Windows recusava **todo** movimento de mouse injetado (absoluto e relativo,
 /// `ERROR_INVALID_PARAMETER`), mas aceitava botão e tecla. A receita parava no
 /// primeiro `MoveTo` e o AFK nunca clicava ("Windows refused the synthetic

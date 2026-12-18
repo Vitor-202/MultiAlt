@@ -24,7 +24,7 @@ const WRONG_PASSWORD: &str = "Invalid password";
 
 /// Browsers mark what a page sends: an `Origin` header (any value), or a
 /// `Sec-Fetch-Site` other than `none` (`none` is the user typing the address).
-/// Executors, curl and scripts send neither.
+/// Local programs, curl and scripts send neither.
 fn sent_by_a_web_page(headers: &HeaderMap) -> bool {
     if headers.contains_key("origin") {
         return true;
@@ -60,7 +60,7 @@ pub(super) fn header_password(headers: &HeaderMap) -> Option<String> {
     (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then(|| token.to_string())
 }
 
-// `expected == sent` in constant time (auditoria A-05); shared with the Nexus.
+// `expected == sent` in constant time (auditoria A-05).
 use crate::api::secret::password_matches;
 
 pub(super) async fn gate(State(state): State<ApiState>, request: Request, next: Next) -> Response {

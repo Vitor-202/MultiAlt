@@ -3,9 +3,12 @@
 // docs/features/isolation.md; especificação em
 // docs/gpl-rewrite/specs/B03-isolation.md (§1.1, §7.4, §9). O trabalho de
 // verdade fica em `platform/windows/isolation.rs`; aqui só se lê e grava o
-// `[Isolation]` do INI, se protegem os backups dos identificadores e se decide
-// a frase do log do launch. Nada aqui para um launch: o launch recebe o erro e
-// segue (regra nº 1).
+// `[Isolation]` do INI e se decide a frase do log do launch. Nada aqui para um
+// launch: o launch recebe o erro e segue (regra nº 1).
+//
+// Desde a 3.3.0 o app não troca mais identificadores do PC. As chaves antigas
+// desse recurso no `[Isolation]` do INI ficam onde estão: nada aqui as lê, as
+// grava ou as apaga; a tela só mostra o que elas guardaram.
 
 /// O modo como fica gravado no INI. Qualquer valor desconhecido vira `Off`.
 fn normalize_isolation_mode(raw: &str) -> &'static str {
@@ -18,7 +21,8 @@ fn normalize_isolation_mode(raw: &str) -> &'static str {
 }
 
 /// As opções do `[Isolation]`. Interruptor só liga com o texto exato `true`;
-/// as duas preservações ausentes (ou vazias) ficam ligadas.
+/// as duas preservações ausentes (ou vazias) ficam ligadas. Só a limpeza tem
+/// opção: uma chave antiga de troca de identificador no INI não liga nada.
 #[cfg(windows)]
 fn isolation_options_from_settings(settings: &SettingsStore) -> platform::windows::IsolationOptions {
     let preserved = |key: &str| match settings.get("Isolation", key) {
@@ -27,36 +31,14 @@ fn isolation_options_from_settings(settings: &SettingsStore) -> platform::window
     };
     platform::windows::IsolationOptions {
         mode: platform::windows::IsolationMode::from_str(&settings.get_string("Isolation", "Mode")),
-        spoof_machine_guid: settings.get_bool("Isolation", "SpoofMachineGuid"),
-        spoof_mac: settings.get_bool("Isolation", "SpoofMacAddress"),
-        target_adapter: settings.get_string("Isolation", "TargetAdapter"),
         include_studio: settings.get_bool("Isolation", "IncludeStudio"),
         preserve_fast_flags: preserved("PreserveFastFlags"),
         preserve_basic_settings: preserved("PreserveBasicSettings"),
     }
 }
 
-/// Guarda os identificadores reais lidos antes da troca. O backup é o valor de
-/// fábrica: o primeiro fica, um launch depois nunca o troca pelo falso.
-#[cfg(windows)]
-fn persist_isolation_backups(settings: &SettingsStore, report: &platform::windows::IsolationReport) {
-    let unset = |key: &str| settings.get_string("Isolation", key).trim().is_empty();
-    if let Some(guid) = report.captured_machine_guid.as_deref().filter(|guid| !guid.trim().is_empty()) {
-        if unset("BackupMachineGuid") {
-            let _ = settings.set("Isolation", "BackupMachineGuid", guid);
-        }
-    }
-    if let Some(subkey) = report.captured_adapter_subkey.as_deref().filter(|subkey| !subkey.trim().is_empty()) {
-        if unset("BackupAdapterId") {
-            let previous_mac = report.captured_network_address.as_deref().unwrap_or("");
-            let _ = settings.set("Isolation", "BackupAdapterId", subkey);
-            let _ = settings.set("Isolation", "BackupNetworkAddress", previous_mac);
-        }
-    }
-}
-
-/// O passo do launch: lê o INI, roda o isolamento fora da thread async e
-/// guarda os backups (também os de uma falha no meio). `Ok(None)` = nada ligado.
+/// O passo do launch: lê o INI e roda o isolamento fora da thread async.
+/// `Ok(None)` = nada ligado (limpeza desligada).
 #[cfg(windows)]
 pub(crate) async fn run_pre_launch_isolation(
     app: &tauri::AppHandle,
@@ -67,24 +49,14 @@ pub(crate) async fn run_pre_launch_isolation(
         return Ok(None);
     }
     let handle = app.clone();
-    let outcome = tokio::task::spawn_blocking(move || platform::windows::apply_pre_launch(&handle, &opts))
+    let report = tokio::task::spawn_blocking(move || platform::windows::apply_pre_launch(&handle, &opts))
         .await
         .map_err(|error| format!("Isolation task panicked: {error}"))?;
-    match outcome {
-        Ok(report) => {
-            persist_isolation_backups(settings, &report);
-            Ok(Some(report))
-        }
-        Err(failure) => {
-            persist_isolation_backups(settings, &failure.partial);
-            Err(failure.message)
-        }
-    }
+    Ok(Some(report))
 }
 
 /// A linha do log quando o isolamento falhou (D14): com limpeza ligada, ela já
-/// rodou antes da troca de identificadores que falhou — "incompleto", não
-/// "pulado".
+/// rodou antes do que falhou — "incompleto", não "pulado".
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn isolation_failure_log(settings: &SettingsStore, error: String) -> log_msg::LogMsg {
     let cleanup_on = normalize_isolation_mode(&settings.get_string("Isolation", "Mode")) != "Off";
@@ -149,22 +121,16 @@ pub(crate) async fn apply_pending_fast_flags_when_ready(timeout: Duration) {
 
 #[tauri::command]
 fn isolation_get_status(settings: tauri::State<'_, SettingsStore>) -> Result<serde_json::Value, String> {
-    // As opções e os backups como a tela os lê.
+    // As opções como a tela as lê.
     #[cfg(windows)]
     let status = {
         let opts = isolation_options_from_settings(&settings);
         serde_json::json!({
             "platformSupported": true,
             "mode": opts.mode.as_str(),
-            "spoofMachineGuid": opts.spoof_machine_guid,
-            "spoofMac": opts.spoof_mac,
-            "targetAdapter": opts.target_adapter,
             "includeStudio": opts.include_studio,
             "preserveFastFlags": opts.preserve_fast_flags,
             "preserveBasicSettings": opts.preserve_basic_settings,
-            "backupMachineGuid": settings.get_string("Isolation", "BackupMachineGuid"),
-            "backupNetworkAddress": settings.get_string("Isolation", "BackupNetworkAddress"),
-            "backupAdapterId": settings.get_string("Isolation", "BackupAdapterId"),
         })
     };
     #[cfg(not(windows))]
@@ -179,90 +145,24 @@ fn isolation_get_status(settings: tauri::State<'_, SettingsStore>) -> Result<ser
 #[tauri::command]
 fn isolation_save(
     mode: String,
-    spoof_machine_guid: bool,
-    spoof_mac: bool,
-    target_adapter: String,
     include_studio: bool,
     preserve_fast_flags: bool,
     preserve_basic_settings: bool,
     settings: tauri::State<'_, SettingsStore>,
 ) -> Result<(), String> {
-    // As sete opções; os backups dos identificadores nunca passam por aqui.
+    // As quatro opções; as chaves antigas de identificadores nunca passam por aqui.
     let flag = |on: bool| if on { "true" } else { "false" };
     settings.set("Isolation", "Mode", normalize_isolation_mode(&mode))?;
-    settings.set("Isolation", "SpoofMachineGuid", flag(spoof_machine_guid))?;
-    settings.set("Isolation", "SpoofMacAddress", flag(spoof_mac))?;
-    settings.set("Isolation", "TargetAdapter", target_adapter.trim())?;
     settings.set("Isolation", "IncludeStudio", flag(include_studio))?;
     settings.set("Isolation", "PreserveFastFlags", flag(preserve_fast_flags))?;
     settings.set("Isolation", "PreserveBasicSettings", flag(preserve_basic_settings))?;
     Ok(())
 }
 
-/// Os adaptadores de rede para a escolha do MAC (vazio fora do Windows).
-#[tauri::command]
-fn isolation_list_adapters() -> Result<Vec<serde_json::Value>, String> {
-    #[cfg(not(windows))]
-    {
-        return Ok(Vec::new());
-    }
-    #[cfg(windows)]
-    {
-        let adapters = platform::windows::list_network_adapters()?;
-        Ok(adapters
-            .into_iter()
-            .map(|adapter| {
-                serde_json::json!({
-                    "subkey": adapter.subkey,
-                    "description": adapter.description,
-                    "currentMac": adapter.current_mac,
-                    "netCfgInstanceId": adapter.net_cfg_instance_id,
-                })
-            })
-            .collect())
-    }
-}
-
-#[tauri::command]
-async fn isolation_restore_network_identifiers(settings: tauri::State<'_, SettingsStore>) -> Result<(), String> {
-    // Volta o MachineGuid e o MAC guardados. Os backups só são apagados depois
-    // de a volta dar certo; se falhar, ficam para a próxima tentativa.
-    #[cfg(not(windows))]
-    {
-        let _ = &settings;
-        return Err("Available on Windows only".to_string());
-    }
-    #[cfg(windows)]
-    {
-        let stored = |key: &str| {
-            let value = settings.get_string("Isolation", key).trim().to_string();
-            Some(value).filter(|text| !text.is_empty())
-        };
-        let guid = stored("BackupMachineGuid");
-        let adapter = stored("BackupAdapterId");
-        let mac = stored("BackupNetworkAddress");
-        if guid.is_none() && adapter.is_none() {
-            return Err("No backup values stored; nothing to restore".to_string());
-        }
-        let put_back =
-            move || platform::windows::restore_network_identifiers(guid.as_deref(), adapter.as_deref(), mac.as_deref());
-        tokio::task::spawn_blocking(put_back)
-            .await
-            .map_err(|error| format!("Restore task panicked: {error}"))??;
-        settings.set("Isolation", "BackupMachineGuid", "")?;
-        settings.set("Isolation", "BackupAdapterId", "")?;
-        settings.set("Isolation", "BackupNetworkAddress", "")?;
-        Ok(())
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 fn isolation_dry_run(
     mode: String,
-    spoof_machine_guid: bool,
-    spoof_mac: bool,
-    target_adapter: String,
     include_studio: bool,
     preserve_fast_flags: bool,
     preserve_basic_settings: bool,
@@ -270,17 +170,13 @@ fn isolation_dry_run(
     // A prévia do que seria apagado com estas opções (não apaga nada).
     #[cfg(not(windows))]
     {
-        let _ = (mode, spoof_machine_guid, spoof_mac, target_adapter, include_studio);
-        let _ = (preserve_fast_flags, preserve_basic_settings);
+        let _ = (mode, include_studio, preserve_fast_flags, preserve_basic_settings);
         return Err("Available on Windows only".to_string());
     }
     #[cfg(windows)]
     {
         let opts = platform::windows::IsolationOptions {
             mode: platform::windows::IsolationMode::from_str(&mode),
-            spoof_machine_guid,
-            spoof_mac,
-            target_adapter,
             include_studio,
             preserve_fast_flags,
             preserve_basic_settings,
@@ -356,9 +252,6 @@ mod isolation_command_tests {
         let opts: platform::windows::IsolationOptions = isolation_options_from_settings(&settings);
 
         assert_eq!(opts.mode.as_str(), "off");
-        assert!(!opts.spoof_machine_guid);
-        assert!(!opts.spoof_mac);
-        assert_eq!(opts.target_adapter, "");
         assert!(!opts.include_studio);
         // Both preserve flags default to true so a first run never drops the
         // user's fast flags / basic settings.
@@ -372,18 +265,12 @@ mod isolation_command_tests {
     fn isolation_options_from_settings_maps_every_field() {
         let settings = temp_settings("mapped");
         settings.set("Isolation", "Mode", "Medium").unwrap();
-        settings.set("Isolation", "SpoofMachineGuid", "true").unwrap();
-        settings.set("Isolation", "SpoofMacAddress", "true").unwrap();
-        settings.set("Isolation", "TargetAdapter", "0007").unwrap();
         settings.set("Isolation", "IncludeStudio", "true").unwrap();
         settings.set("Isolation", "PreserveFastFlags", "false").unwrap();
         settings.set("Isolation", "PreserveBasicSettings", "false").unwrap();
 
         let opts: platform::windows::IsolationOptions = isolation_options_from_settings(&settings);
         assert_eq!(opts.mode.as_str(), "medium");
-        assert!(opts.spoof_machine_guid);
-        assert!(opts.spoof_mac);
-        assert_eq!(opts.target_adapter, "0007");
         assert!(opts.include_studio);
         assert!(!opts.preserve_fast_flags);
         assert!(!opts.preserve_basic_settings);
@@ -394,17 +281,12 @@ mod isolation_command_tests {
     #[test]
     fn isolation_options_from_settings_treats_non_true_values_as_false() {
         let settings = temp_settings("loose-bools");
-        settings.set("Isolation", "SpoofMachineGuid", "TRUE").unwrap();
-        settings.set("Isolation", "SpoofMacAddress", "1").unwrap();
         settings.set("Isolation", "IncludeStudio", "yes").unwrap();
 
         let opts: platform::windows::IsolationOptions = isolation_options_from_settings(&settings);
-        assert!(
-            !opts.spoof_machine_guid,
-            "only the exact string 'true' enables a flag"
-        );
-        assert!(!opts.spoof_mac);
-        assert!(!opts.include_studio);
+        assert!(!opts.include_studio, "only the exact string 'true' enables a flag");
+        settings.set("Isolation", "IncludeStudio", "TRUE").unwrap();
+        assert!(!isolation_options_from_settings(&settings).include_studio);
     }
 
     #[cfg(target_os = "windows")]
@@ -439,100 +321,58 @@ mod isolation_command_tests {
         let settings = temp_settings("does-anything");
         assert!(!isolation_options_from_settings(&settings).does_anything());
 
-        settings.set("Isolation", "SpoofMachineGuid", "true").unwrap();
-        assert!(isolation_options_from_settings(&settings).does_anything());
+        settings.set("Isolation", "IncludeStudio", "true").unwrap();
+        assert!(!isolation_options_from_settings(&settings).does_anything(), "an option alone does no work");
 
-        settings.set("Isolation", "SpoofMachineGuid", "false").unwrap();
-        settings.set("Isolation", "SpoofMacAddress", "true").unwrap();
-        assert!(isolation_options_from_settings(&settings).does_anything());
-
-        settings.set("Isolation", "SpoofMacAddress", "false").unwrap();
         settings.set("Isolation", "Mode", "Light").unwrap();
         assert!(isolation_options_from_settings(&settings).does_anything());
     }
 
+    /// 3.3.0: quem já trocou o MachineGuid/MAC e ainda tem `Spoof*=true` no INI
+    /// não dispara mais nada (regra nº 1: o launch nunca depende disso) e o INI
+    /// não é reescrito nem apagado por ler as opções, nem por gravar outra chave.
     #[cfg(target_os = "windows")]
     #[test]
-    fn persist_isolation_backups_stores_the_first_captured_values() {
-        let settings = temp_settings("backup-first");
-        let report = platform::windows::IsolationReport {
-            captured_machine_guid: Some("GUID-ORIGINAL".to_string()),
-            captured_adapter_subkey: Some("0007".to_string()),
-            captured_network_address: Some("AABBCCDDEEFF".to_string()),
-            ..Default::default()
-        };
+    fn old_identifier_switches_in_the_ini_start_nothing_and_stay_untouched() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::SystemTime::UNIX_EPOCH)
+            .expect("clock after 1970")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("ram-isolation-old-switches-{nanos}.ini"));
+        let settings = SettingsStore::new(path.clone());
+        let old = [
+            ("SpoofMachineGuid", "true"),
+            ("SpoofMacAddress", "true"),
+            ("TargetAdapter", "0007"),
+            ("BackupMachineGuid", "0a1b2c3d-0000-4000-8000-0123456789ab"),
+            ("BackupNetworkAddress", "AABBCCDDEEFF"),
+            ("BackupAdapterId", "0007"),
+        ];
+        for (key, value) in old {
+            settings.set("Isolation", key, value).unwrap();
+        }
+        let before = std::fs::read(&path).expect("ini written");
 
-        persist_isolation_backups(&settings, &report);
+        let opts = isolation_options_from_settings(&settings);
+        assert_eq!(opts.mode.as_str(), "off");
+        assert!(!opts.does_anything(), "old Spoof* switches alone must not start an isolation step");
+        assert_eq!(std::fs::read(&path).unwrap(), before, "reading the options never rewrites the INI");
 
-        assert_eq!(
-            settings.get_string("Isolation", "BackupMachineGuid"),
-            "GUID-ORIGINAL"
-        );
-        assert_eq!(settings.get_string("Isolation", "BackupAdapterId"), "0007");
-        assert_eq!(
-            settings.get_string("Isolation", "BackupNetworkAddress"),
-            "AABBCCDDEEFF"
-        );
-    }
+        // Com a limpeza ligada, só a limpeza roda; as chaves antigas seguem lá.
+        settings.set("Isolation", "Mode", "Light").unwrap();
+        assert!(isolation_options_from_settings(&settings).does_anything());
+        for (key, value) in old {
+            assert_eq!(settings.get_string("Isolation", key), value, "{key} stays as the user had it");
+        }
 
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn persist_isolation_backups_never_overwrites_an_existing_backup() {
-        // Regression guard: the backup is the only way back to the machine's
-        // real identifiers, so a second launch must not overwrite it with the
-        // spoofed values captured in between.
-        let settings = temp_settings("backup-keep");
-        let first = platform::windows::IsolationReport {
-            captured_machine_guid: Some("GUID-ORIGINAL".to_string()),
-            captured_adapter_subkey: Some("0007".to_string()),
-            captured_network_address: Some("AABBCCDDEEFF".to_string()),
-            ..Default::default()
-        };
-        persist_isolation_backups(&settings, &first);
-
-        let second = platform::windows::IsolationReport {
-            captured_machine_guid: Some("GUID-SPOOFED".to_string()),
-            captured_adapter_subkey: Some("0009".to_string()),
-            captured_network_address: Some("112233445566".to_string()),
-            ..Default::default()
-        };
-        persist_isolation_backups(&settings, &second);
-
-        assert_eq!(
-            settings.get_string("Isolation", "BackupMachineGuid"),
-            "GUID-ORIGINAL"
-        );
-        assert_eq!(settings.get_string("Isolation", "BackupAdapterId"), "0007");
-        assert_eq!(
-            settings.get_string("Isolation", "BackupNetworkAddress"),
-            "AABBCCDDEEFF"
-        );
-    }
-
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn persist_isolation_backups_ignores_a_report_that_captured_nothing() {
-        let settings = temp_settings("backup-empty");
-        persist_isolation_backups(&settings, &platform::windows::IsolationReport::default());
-
-        assert_eq!(settings.get_string("Isolation", "BackupMachineGuid"), "");
-        assert_eq!(settings.get_string("Isolation", "BackupAdapterId"), "");
-        assert_eq!(settings.get_string("Isolation", "BackupNetworkAddress"), "");
-    }
-
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn persist_isolation_backups_stores_an_empty_mac_when_the_adapter_had_none() {
-        let settings = temp_settings("backup-no-mac");
-        let report = platform::windows::IsolationReport {
-            captured_adapter_subkey: Some("0011".to_string()),
-            captured_network_address: None,
-            ..Default::default()
-        };
-        persist_isolation_backups(&settings, &report);
-
-        assert_eq!(settings.get_string("Isolation", "BackupAdapterId"), "0011");
-        assert_eq!(settings.get_string("Isolation", "BackupNetworkAddress"), "");
+        // Reabrir o arquivo (como no próximo início do app) e gravar outra chave
+        // também não apaga nem troca nenhuma delas.
+        let reopened = SettingsStore::new(path.clone());
+        reopened.set("Isolation", "IncludeStudio", "true").unwrap();
+        for (key, value) in old {
+            assert_eq!(reopened.get_string("Isolation", key), value, "{key} survives a reload and a save");
+        }
+        let _ = std::fs::remove_file(path);
     }
 
     #[tokio::test]

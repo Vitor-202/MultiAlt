@@ -4,8 +4,6 @@ import { useEscapeStack } from "../../hooks/useEscapeStack";
 import { usePrompt } from "../../hooks/usePrompt";
 import { useTr } from "../../i18n/text";
 import { useStore } from "../../store";
-import { ProBadge } from "../../upgrade/ProBadge";
-import { openUpgradeDialog } from "../../upgrade/upgradeDialogState";
 import { quickAddAccount } from "../../utils/quickAdd";
 import { Dialog } from "../ui/Dialog";
 
@@ -101,17 +99,6 @@ export function AddAccountDialog({ open, onClose }: AddAccountDialogProps) {
     },
   ];
 
-  const create: Entry[] = [
-    {
-      key: "create",
-      title: t("Fill sign-up form"),
-      hint: t("The app fills in Roblox's sign-up form for you. You solve the CAPTCHA, verify the account and press Create Account."),
-      icon: <UserPlus size={15} />,
-      badge: <ProBadge feature="account_creator" />,
-      run: () => (openUpgradeDialog("account_creator")),
-    },
-  ];
-
   const versions: Entry = {
     key: "versions",
     title: t("Roblox Versions"),
@@ -161,9 +148,6 @@ export function AddAccountDialog({ open, onClose }: AddAccountDialogProps) {
         {signIn.map(row)}
         <div role="separator" className="add-sep" />
         {imports.map(row)}
-        <div role="separator" className="add-sep" />
-        <div className="add-group-label">{t("No account yet? Get a new one")}</div>
-        {create.map(row)}
         <div role="separator" className="add-sep" />
         {row(versions)}
       </div>

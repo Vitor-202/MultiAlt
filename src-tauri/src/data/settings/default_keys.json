@@ -122,24 +122,6 @@
       ]
     },
     {
-      "name": "AccountControl",
-      "rows": [
-        ["AllowExternalConnections", "false"],
-        ["StartOnLaunch", "false"],
-        ["RelaunchDelay", "60"],
-        ["LauncherDelay", "9"],
-        ["NexusPort", "5242"],
-        ["AutoMinimizeEnabled", "false"],
-        ["AutoCloseEnabled", "false"],
-        ["InternetCheck", "false"],
-        ["UsePresence", "false"],
-        ["AutoMinimizeInterval", "15"],
-        ["AutoCloseInterval", "5"],
-        ["MaxInstances", "3"],
-        ["AutoCloseType", "0"]
-      ]
-    },
-    {
       "name": "Watcher",
       "rows": [
         ["Enabled", "false"],
@@ -214,14 +196,6 @@
       ]
     },
     {
-      "name": "Generator",
-      "rows": [
-        ["SignupUsernamePrefix", ""],
-        ["SignupUsernameNumbered", "false"],
-        ["SignupUsernameNext", "1"]
-      ]
-    },
-    {
       "name": "Versions",
       "rows": [
         ["DefaultVersion", ""],
@@ -237,15 +211,9 @@
       "name": "Isolation",
       "rows": [
         ["Mode", "Off"],
-        ["SpoofMachineGuid", "false"],
-        ["SpoofMacAddress", "false"],
-        ["TargetAdapter", ""],
         ["IncludeStudio", "false"],
         ["PreserveFastFlags", "true"],
-        ["PreserveBasicSettings", "true"],
-        ["BackupMachineGuid", ""],
-        ["BackupNetworkAddress", ""],
-        ["BackupAdapterId", ""]
+        ["PreserveBasicSettings", "true"]
       ]
     },
     {

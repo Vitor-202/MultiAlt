@@ -24,7 +24,7 @@ export interface SetupStep {
 }
 
 /**
- * O "preparando o setup" das telas que primeiro se configuram e depois se usam (Nexus, Web server; dono,
+ * O "preparando o setup" das telas que primeiro se configuram e depois se usam (Web server; dono,
  * 01/12/2026). Os passos ficam numa lista vertical; cada um se marca sozinho quando a tela vê que deu certo, o
  * primeiro que falta fica aberto com as ações dele, e os prontos viram uma linha que se pode reabrir ("Change").
  * Nenhum passo trava outro: a ordem é sugestão, e qualquer um abre no clique.

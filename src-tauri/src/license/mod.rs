@@ -39,7 +39,6 @@ pub const PRO_BUILD: bool = false;
 pub enum ProFeature {
     Live,
     PythonScripts,
-    AccountCreator,
     Recordings,
     DiscordWebhook,
     Groups,
@@ -70,7 +69,6 @@ impl ProFeature {
         match self {
             ProFeature::Live => "live",
             ProFeature::PythonScripts => "python_scripts",
-            ProFeature::AccountCreator => "account_creator",
             ProFeature::Recordings => "recordings",
             ProFeature::DiscordWebhook => "discord_webhook",
             ProFeature::Groups => "groups",

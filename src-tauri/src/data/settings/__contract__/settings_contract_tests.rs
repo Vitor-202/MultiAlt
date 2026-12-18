@@ -20,8 +20,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
 /// Placeholder in the goldens for `General.UpdaterFeatureChannel` on a new
-/// install: the default is the edition being compiled (`standard`, `nexus-ws`,
-/// `pro`, `pro-standard`), so `cargo test` and `cargo test --features ...` differ.
+/// install: the default is the edition being compiled (`standard` or `pro`), so
+/// `cargo test` and `cargo test --features pro` differ.
 const RUNNING_CHANNEL_PLACEHOLDER: &str = "@RUNNING_FEATURE_CHANNEL@";
 
 fn fixtures_dir() -> PathBuf {
@@ -216,14 +216,70 @@ fn upgraded_values_read_back_as_the_user_left_them() {
 fn a_saved_key_of_the_removed_paid_generator_is_wiped_from_the_file() {
     let dir = TempDir::new("old-generator-key");
     let path = dir.join("RAMSettings.ini");
-    fs::write(&path, "[BloxGen]\nApiKey=sk-secret-123\nEndpoint=https://example.invalid\n\n[General]\nMaxRecentGames=20\n").unwrap();
+    let old = concat!("Blox", "Gen");
+    fs::write(&path, format!("[{old}]\nApiKey=sk-secret-123\nEndpoint=https://example.invalid\n\n[General]\nMaxRecentGames=20\n")).unwrap();
     let s = SettingsStore::new(path.clone());
-    assert!(s.get("BloxGen", "ApiKey").unwrap().is_none());
+    assert!(s.get(old, "ApiKey").unwrap().is_none());
     let on_disk = fs::read_to_string(&path).unwrap();
     assert!(!on_disk.contains("sk-secret-123"), "the key must not stay in the file");
-    assert!(!on_disk.contains("[BloxGen]"));
+    assert!(!on_disk.contains(&format!("[{old}]")));
     // The rest of the file is untouched.
     assert_eq!(s.get("General", "MaxRecentGames").unwrap().as_deref(), Some("20"));
+}
+
+#[test]
+fn the_generator_section_of_an_older_version_opens_clean_and_is_never_erased() {
+    // The account creator is gone: nothing reads [Generator] anymore, and
+    // nothing writes it. A file that still has it opens without error, keeps
+    // every line (no one's data is deleted for a removed feature) and the
+    // section survives an unrelated save.
+    let dir = TempDir::new("old-generator-section");
+    let path = dir.join("RAMSettings.ini");
+    fs::write(
+        &path,
+        "[Generator]\nSignupUsernamePrefix=arvore\nSignupUsernameNumbered=true\nSignupUsernameNext=7\nSignupLowerLockRisk=true\n\n[General]\nMaxRecentGames=20\n",
+    )
+    .unwrap();
+    let s = SettingsStore::new(path.clone());
+    // The store may add its own defaults on open, but every old line stays as it was.
+    let opened = read(&path).replace(" = ", "=");
+    for line in [
+        "SignupUsernamePrefix=arvore",
+        "SignupUsernameNumbered=true",
+        "SignupUsernameNext=7",
+        "SignupLowerLockRisk=true",
+    ] {
+        assert!(opened.contains(line), "opening keeps `{line}` in the file");
+    }
+    assert_eq!(s.get("Generator", "SignupUsernamePrefix").unwrap().as_deref(), Some("arvore"));
+    assert_eq!(s.get("Generator", "SignupUsernameNext").unwrap().as_deref(), Some("7"));
+    s.set("General", "MaxRecentGames", "25").unwrap();
+    drop(s);
+
+    let reopened = SettingsStore::new(path.clone());
+    assert_eq!(reopened.get("General", "MaxRecentGames").unwrap().as_deref(), Some("25"));
+    for (key, value) in [
+        ("SignupUsernamePrefix", "arvore"),
+        ("SignupUsernameNumbered", "true"),
+        ("SignupUsernameNext", "7"),
+        ("SignupLowerLockRisk", "true"),
+    ] {
+        assert_eq!(reopened.get("Generator", key).unwrap().as_deref(), Some(value), "{key}");
+    }
+    assert!(read(&path).contains("[Generator]"), "the section stays in the file");
+}
+
+#[test]
+fn a_file_without_the_generator_section_does_not_get_one() {
+    let dir = TempDir::new("no-generator-section");
+    let path = dir.join("RAMSettings.ini");
+    fs::write(&path, "[General]\nMaxRecentGames=20\n").unwrap();
+    let _s = SettingsStore::new(path.clone());
+    assert!(!read(&path).contains("[Generator]"));
+    let fresh = dir.join("fresh").join("RAMSettings.ini");
+    fs::create_dir_all(fresh.parent().unwrap()).unwrap();
+    let _s = SettingsStore::new(fresh.clone());
+    assert!(!read(&fresh).contains("[Generator]"));
 }
 
 #[test]

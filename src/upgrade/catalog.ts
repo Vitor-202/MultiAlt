@@ -18,7 +18,6 @@
 export type ProFeatureCode =
   | "live"
   | "python_scripts"
-  | "account_creator"
   | "recordings"
   | "discord_webhook"
   | "groups"
@@ -53,7 +52,6 @@ export interface ProFeatureInfo {
 export const PRO_FEATURES: readonly ProFeatureInfo[] = [
   { code: "live", title: "MultiAlt Live", description: "A live grid of every account's window, ready to stream." },
   { code: "python_scripts", title: "Python automations", description: "Automate your accounts and Roblox windows with Python, with an editor, inspector and dashboard." },
-  { code: "account_creator", title: "Sign-up autofill", description: "The app fills in Roblox's sign-up form for you. You solve the CAPTCHA, verify the account and press Create Account." },
   { code: "recordings", title: "AFK recordings", description: "Record clicks and keys once and replay them on every account." },
   { code: "discord_webhook", title: "Discord alerts", description: "Get Discord alerts, a live status message and a daily summary." },
   { code: "groups", title: "Groups", description: "Find a Roblox group and join it with the accounts you pick, one account at a time." },

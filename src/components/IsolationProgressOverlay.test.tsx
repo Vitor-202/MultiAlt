@@ -53,10 +53,4 @@ describe("IsolationProgressOverlay — isolamento pulado com cliente aberto", ()
     act(() => emitTauriEvent("isolation-progress", progress("skipped", "1 Roblox client is open.")));
     expect(await screen.findByText("Isolation skipped")).toBeInTheDocument();
   });
-
-  it("falha de verdade continua em destaque", async () => {
-    await mount();
-    act(() => emitTauriEvent("isolation-progress", progress("spoof-failed", "MAC spoof failed")));
-    expect(await screen.findByText("Isolation issue")).toBeInTheDocument();
-  });
 });

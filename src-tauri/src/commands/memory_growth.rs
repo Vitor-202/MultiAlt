@@ -190,7 +190,6 @@ fn memory_growth_pass(app: &tauri::AppHandle) -> Option<GrowthRestart> {
     let accounts = app.state::<AccountStore>().get_all().unwrap_or_default();
     // Com os padrões do grupo da conta por baixo (group_defaults.rs).
     let group_defaults = data::accounts::GroupDefaults::load(&settings);
-    let nexus = nexus_auto_relaunch_usernames();
     let botting = current_botting_status();
     let views = CLIENT_HEALTH_VIEWS.lock().map(|v| v.clone()).unwrap_or_default();
     let clients: Vec<GrowthClient> = tracked
@@ -199,14 +198,13 @@ fn memory_growth_pass(app: &tauri::AppHandle) -> Option<GrowthRestart> {
             let account = accounts.iter().find(|a| a.user_id == p.user_id);
             let resolved = account.map(|a| group_defaults.resolve(a));
             let field = resolved.as_ref().and_then(|f| f.get("AutoReconnect")).map(String::as_str);
-            let in_nexus = account.is_some_and(|a| nexus.contains(&a.username.to_ascii_lowercase()));
             GrowthClient {
                 user_id: p.user_id,
                 pid: p.pid,
                 memory_mb: (!p.adopted).then(|| platform::windows::get_process_memory_mb(p.pid)).flatten(),
                 in_game: views.get(&p.user_id).is_some_and(|v| v.pid == p.pid && v.in_game),
                 adopted: p.adopted,
-                comes_back: reconnect_enabled_now(field, global_reconnect, in_nexus)
+                comes_back: reconnect_enabled_now(field, global_reconnect)
                     && !managed_by_auto_rejoin(&botting, p.user_id),
             }
         })

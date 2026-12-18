@@ -166,7 +166,7 @@ These components are covered by the Mozilla Public License 2.0 and are used with
 
 ## Rust crates (328)
 
-Compiled into the Windows app. The full edition includes all of them; the standard edition leaves out `axum`, `axum-core`, `matchit`, `serde_path_to_error`. Where a crate offers a choice of licenses, MultiAlt uses it under any of them, and every license file the crate ships is reproduced below.
+Compiled into the Windows app. Where a crate offers a choice of licenses, MultiAlt uses it under any of them, and every license file the crate ships is reproduced below.
 
 - `adler2` 2.0.1 — 0BSD OR MIT OR Apache-2.0 — <https://github.com/oyvindln/adler2> — text [1](#license-text-1), [2](#license-text-2), [3](#license-text-3)
 - `aead` 0.5.2 — MIT OR Apache-2.0 — <https://github.com/RustCrypto/traits> — text [4](#license-text-4), [5](#license-text-5)

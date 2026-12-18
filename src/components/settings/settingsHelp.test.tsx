@@ -15,7 +15,6 @@ import { AccountsTab } from "./AccountsTab";
 import { AppTab } from "./AppTab";
 import { LaunchTab } from "./LaunchTab";
 import { PrivacyTab } from "./PrivacyTab";
-import { IsolationTab } from "./IsolationTab";
 import { PerformanceTab } from "./PerformanceTab";
 import { useSettings, type UseSettingsReturn } from "../../hooks/useSettings";
 import { setStore } from "../../test-utils/renderWithStore";
@@ -269,10 +268,6 @@ describe("OptTab explains what the fields do", () => {
  * estes testes fixam o texto que o usuario tem que ver nas duas abas.
  */
 describe("Settings shows escaped strings the way the user reads them", () => {
-  const GUID_DESCRIPTION =
-    "Gives Windows a new MachineGuid (HKLM\\SOFTWARE\\Microsoft\\Cryptography\\MachineGuid) before each launch. The original is backed up, and Restore puts it back.";
-  const GUID_DESCRIPTION_PT =
-    "Dá ao Windows um MachineGuid novo (HKLM\\SOFTWARE\\Microsoft\\Cryptography\\MachineGuid) antes de cada launch. O original fica em backup e Restaurar o coloca de volta.";
   const CUSTOM_CLIENT_SETTINGS_PLACEHOLDER = "D:\\Roblox\\ClientAppSettings.json";
   const FAST_FLAGS_PLACEHOLDER =
     '{\n  "DFFlagTextureQualityOverrideEnabled": true,\n  "DFIntTextureQualityOverride": 0\n}';
@@ -282,24 +277,6 @@ describe("Settings shows escaped strings the way the user reads them", () => {
     setStore({ platformCapabilities: { os: "windows" } as PlatformCapabilities });
     renderTab((s) => <PerformanceTab s={s} />);
   }
-
-  it("writes the registry path with one backslash per level", async () => {
-    stored = {};
-    renderTab((s) => <IsolationTab s={s} />);
-    expect(await screen.findByText(GUID_DESCRIPTION)).toBeInTheDocument();
-    expect(screen.queryByText(/HKLM\\\\SOFTWARE/)).toBeNull();
-  });
-
-  /**
-   * A prova de que o valor em runtime casa com a chave do catalogo: o `pt` so
-   * responde se a string pedida for exatamente a chave do `en` (uma barra).
-   */
-  it("translates that description, which only happens when the key matches the catalogue", async () => {
-    stored = {};
-    await i18n.changeLanguage("pt");
-    renderTab((s) => <IsolationTab s={s} />);
-    expect(await screen.findByText(GUID_DESCRIPTION_PT)).toBeInTheDocument();
-  });
 
   it("shows the ClientAppSettings example path with one backslash per level", async () => {
     renderOptimizationTab();

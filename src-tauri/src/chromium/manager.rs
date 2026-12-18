@@ -56,7 +56,7 @@ impl ChromiumManager {
         Ok(Self::profiles_root(app)?.join(user_id.to_string()))
     }
 
-    /// The profile of the login window (and of the account creator).
+    /// The profile of the login window.
     pub fn login_profile(app: &AppHandle) -> Result<PathBuf, String> {
         Ok(Self::profiles_root(app)?.join("_login"))
     }

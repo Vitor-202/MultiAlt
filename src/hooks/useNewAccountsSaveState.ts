@@ -3,10 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type { NewAccountsSaveState } from "../types";
 
 /**
- * Lê uma vez, ao montar, se as contas novas podem ser gravadas agora e se ficou
- * um arquivo de resgate (fiscalização v3, F-08). `null` enquanto não chegou ou
- * quando não deu para ler: quem usa trata isso como "pode" — a recusa de
- * verdade continua no backend, no começo de cada lote.
+ * Lê uma vez, ao montar, se ficou um arquivo de resgate de uma versão anterior
+ * (fiscalização v3, F-08). `null` enquanto não chegou ou quando não deu para ler.
  */
 export function useNewAccountsSaveState(): NewAccountsSaveState | null {
   const [state, setState] = useState<NewAccountsSaveState | null>(null);

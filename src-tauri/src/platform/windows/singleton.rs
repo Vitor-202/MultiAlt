@@ -18,7 +18,7 @@
 //
 // Cuidados que o código respeita (a varredura mexe em processo de terceiros):
 // - primeiro só processos cujo executável é do Roblox (`find_roblox_pids_all`);
-//   se o nome ainda existir depois disso, outro programa (Fishtrap, executor)
+//   se o nome ainda existir depois disso, outro programa (Fishtrap, Real)
 //   o segura: `find_foreign_singleton_holders` só diz quem é, sem fechar nada;
 // - só handles do **tipo Event** — o índice do tipo é descoberto criando um
 //   evento nosso e localizando-o na tabela, o que evita chamar `NtQueryObject`
@@ -526,7 +526,7 @@ fn process_holds_named_event(
 /// Quais processos (fora `skip_pids`) seguram o Event `name`. Só diagnóstico:
 /// a trava **não** é liberada neles.
 ///
-/// Ferramentas como o Fishtrap e executores (Real) seguram um handle do
+/// Ferramentas como o Fishtrap e o Real seguram um handle do
 /// `ROBLOX_singletonEvent`; enquanto ele existir, o próximo cliente desiste e
 /// o app só consegue dizer quem é para a pessoa fechar. Fechar o handle no
 /// outro programa resolveria, mas foi testado e descartado em 23/10/2026: a
@@ -860,7 +860,7 @@ mod singleton_event_tests {
 
     // ── Trava presa em outro programa (tickets de 22/10/2026) ──────────────
     //
-    // Com o Fishtrap ou o executor Real abertos, o launch da 2ª conta dava
+    // Com o Fishtrap ou o Real abertos, o launch da 2ª conta dava
     // "Another Roblox window could not be unlocked" até reiniciar o PC: um
     // processo que não é do Roblox segurava o `ROBLOX_singletonEvent`, e a
     // varredura só olhava os executáveis do Roblox.

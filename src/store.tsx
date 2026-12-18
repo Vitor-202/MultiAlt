@@ -6,7 +6,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
-import type { Account, ParsedGroup, PlatformCapabilities, ThemeData, ThumbnailData, FriendLinkState, FollowUserState, LaunchOutcome, LaunchQueuePayload, ModerationStatus, AccountStanding, PendingAgreement, TermsState, TermsAcceptResult, TermsCheckEntry, ServerPreference, UnidentifiedClient, ClientDrop, ClientHealth, ClientMemory, ClientCpu, ProcessUsage, AutoReconnectEntry, AutoReconnectPayload, ClosedClient, VaultKeyWarning, LaunchPreset, LaunchPresetView, UnsavedAccount } from "./types";
+import type { Account, ParsedGroup, PlatformCapabilities, ThemeData, ThumbnailData, FriendLinkState, FollowUserState, LaunchOutcome, LaunchQueuePayload, ModerationStatus, AccountStanding, PendingAgreement, TermsState, TermsAcceptResult, TermsCheckEntry, ServerPreference, UnidentifiedClient, ClientDrop, ClientHealth, ClientMemory, ClientCpu, ProcessUsage, AutoReconnectEntry, AutoReconnectPayload, ClosedClient, VaultKeyWarning, LaunchPreset, LaunchPresetView } from "./types";
 import i18n, { normalizeLanguage } from "./i18n";
 import { applyFirstOpenLanguage } from "./i18n/firstOpenLanguage";
 import { tr } from "./i18n/text";
@@ -26,7 +26,6 @@ import {
   parseGroupOrder,
   serializeGroupOrder,
   VAULT_KEY_WARNING_EVENT,
-  ACCOUNT_NOT_SAVED_EVENT,
 } from "./types";
 
 /**
@@ -103,7 +102,6 @@ export type AppPage =
   | "theme"
   /** Mods de aparência: pacotes de texturas, sons e fontes (docs/features/mods.md). */
   | "mods"
-  | "nexus"
   /** API HTTP local para scripts (docs/features/webserver.md); página própria desde 01/12/2026. */
   | "webserver"
   | "settings"
@@ -173,9 +171,6 @@ import {
   type RecheckResult,
 } from "./utils/actionReport";
 
-/** Resultado da troca entre as edições grátis (`switchEdition`). */
-export type EditionSwitchOutcome = "started" | "unavailable" | "failed";
-
 /** O que uma checagem de atualização deu, por dentro (`checkForUpdates` devolve só "abriu"). */
 type UpdateCheckOutcome = "opened" | "none" | "skipped" | "failed" | "license";
 
@@ -193,7 +188,6 @@ import {
   normalizeAppEdition,
   getUpdaterSkipVersionKey, normalizeUpdaterFeatureChannel, normalizeUpdaterReleaseChannel,
   isProEdition,
-  resolveUpdaterFeatureChannel,
   type UpdaterFeatureChannel, type UpdaterReleaseChannel,
   UPDATER_RELEASE_CHANNEL,
 } from "./updaterChannels";
@@ -662,8 +656,6 @@ interface ScreenPart {
   setAccountFieldsOpen: (open: boolean) => void;
   importDialogOpen: boolean;
   setImportDialogOpen: (open: boolean) => void;
-  generatorDialogOpen: boolean;
-  setGeneratorDialogOpen: (open: boolean) => void;
   versionsDialogOpen: boolean;
   setVersionsDialogOpen: (open: boolean) => void;
   /** Peças do avatar que a conta não tem (aviso depois de vestir). */
@@ -701,9 +693,6 @@ interface RunPart {
   setBottingPlayerAccounts: (userIds: number[]) => Promise<void>;
   bottingAccountAction: (userId: number, action: "disconnect" | "close" | "closeDisconnect" | "restartClient" | "restartLoop") => Promise<void>;
   afkStatus: null | AfkStatus; refreshAfkStatus: () => Promise<void>;
-  /** Contas criadas pelo criador que não puderam ser gravadas: o aviso mostra usuário e senha. */
-  unsavedAccounts: UnsavedAccount[];
-  dismissUnsavedAccounts: () => void;
 }
 
 /** Settings, tema, cofre de contas e o primeiro uso. */
@@ -1060,7 +1049,6 @@ export interface StoreValue
    */
   setSettingsOpen: (open: boolean) => void;
   setThemeEditorOpen: (open: boolean) => void;
-  setNexusOpen: (open: boolean) => void;
   setScriptsOpen: (open: boolean) => void;
   /**
    * Abre a página Settings numa seção (link de outra tela: "Auto Rejoin is
@@ -1100,7 +1088,6 @@ export interface StoreValue
    * (clique direito numa lista de jogos). O jogo **vence o rascunho salvo**.
    */
   openBottingDialog: (placeId?: string) => void;
-  openGeneratorDialog: () => void;
   /** Checagem "o launch não faz nada" (ideia 16) — Settings e a faixa de erro. */
   diagnosticsOpen: boolean;
   setDiagnosticsOpen: (open: boolean) => void;
@@ -1116,9 +1103,8 @@ export interface StoreValue
   /** Invalida e busca de novo o headshot das contas cujo avatar mudou. */
   refreshAvatarHeadshots: (userIds: number[]) => Promise<void>;
   setSessionDialogOpen: (open: boolean) => void;
-  /** A edição instalada (do backend): sem escolha em Settings › Updates, o updater segue esta. */
+  /** A edição grátis (uma só desde a 3.3.0): o canal que o updater lê. */
   runningFeatureChannel: UpdaterFeatureChannel;
-  /** A edição instalada com as PRO (`pro-standard`/`pro`); na grátis, igual a `runningFeatureChannel`. */
   runningEdition: AppEdition;
   /**
    * A atualização achada pela última checagem (a faixa e o diálogo leem
@@ -1143,19 +1129,6 @@ export interface StoreValue
     channels?: { releaseChannel?: string; featureChannel?: string },
     options?: { autoInstall?: boolean; noUpdateMessage?: string }
   ) => Promise<boolean>;
-  /**
-   * Passa o updater para a edição completa (`General.UpdaterFeatureChannel =
-   * nexus-ws`) e baixa e instala o instalador dela pelo próprio updater do app —
-   * mesmo na mesma versão. Ver docs/features/avatars.md.
-   */
-  switchToCompleteEdition: () => Promise<boolean>;
-  /**
-   * Settings › Updates › Edition, entre as grátis: grava a escolha e abre o
-   * diálogo de atualização que baixa e instala sozinho. Sem aviso solto: quem
-   * chama mostra o resultado na própria linha (`started` = o diálogo abriu;
-   * `unavailable` = não há build dessa edição; `failed` = a checagem falhou).
-   */
-  switchEdition: (target: UpdaterFeatureChannel) => Promise<EditionSwitchOutcome>;
   /** Abre a conta no navegador em roblox.com/not-approved (motivo e recurso). */
   openAccountRestriction: (userId: number) => Promise<void>;
   /** `force=true` apaga a instalação existente e baixa de novo (botão Reinstall). */
@@ -1442,7 +1415,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setThemeEditorOpen = useCallback((open: boolean) => togglePage("theme", open), [togglePage]);
   const setAvatarsDialogOpen = useCallback((open: boolean) => togglePage("avatars", open), [togglePage]);
   const setSessionDialogOpen = useCallback((open: boolean) => togglePage("session", open), [togglePage]);
-  const setNexusOpen = useCallback((open: boolean) => togglePage("nexus", open), [togglePage]);
   const setScriptsOpen = useCallback((open: boolean) => togglePage("scripts", open), [togglePage]);
   const [serverListOpen, setServerListOpen] = useState(false);
   const [accountUtilsOpen, setAccountUtilsOpen] = useState(false);
@@ -1487,11 +1459,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     for (const event of events) dispatchAway({ type: "add", event });
   }, [afkStatus]);
   const [afkKeys, setAfkKeys] = useState<string[]>([]);
-  const [unsavedAccounts, setUnsavedAccounts] = useState<UnsavedAccount[]>([]);
-  const dismissUnsavedAccounts = useCallback(() => setUnsavedAccounts([]), []);
-  const [generatorDialogOpen, setGeneratorDialogOpen] = useState(false);
-
-  const openGeneratorDialog = useCallback(() => setGeneratorDialogOpen(true), []);
   const [versionsDialogOpen, setVersionsDialogOpen] = useState(false);
   const [missingAssets, setMissingAssets] = useState<StoreValue["missingAssets"]>(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -4058,20 +4025,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       listen<{ active?: boolean }>("recording-playback", (e) => {
         if (e.payload?.active === true) setAfkEmergencyStop(null);
       }),
-      listen("generator-account-added", () => {
-        void loadAccounts();
-      }),
-      // Criador de contas: o Roblox pediu algo que só a pessoa responde
-      // (termos, idade, verificação). O painel mostra em destaque; o toast
-      // avisa quem fechou o diálogo. O backend só manda quando o pedido muda.
-      listen("signup-attention", () => {
-        addToast(tr("Roblox needs you in the browser"), "warn");
-      }),
-      // F-08: conta criada que a gravação recusou. O backend já a pôs no arquivo
-      // de resgate; o aviso guarda usuário e senha na tela até a pessoa fechar.
-      listen<UnsavedAccount>(ACCOUNT_NOT_SAVED_EVENT, (e) => {
-        if (e.payload) setUnsavedAccounts((list) => [...list, e.payload]);
-      }),
       listen("botting-stopped", () => {
         setBottingStatus((prev) => (prev ? { ...prev, active: false } : STOPPED_BOTTING_STATUS));
       }),
@@ -4468,14 +4421,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Sem Beta × Stable na tela (14/11/2026): o `UpdaterReleaseChannel` do INI
     // fica guardado, mas não prende ninguém num canal (ver UPDATER_RELEASE_CHANNEL).
     const releaseChannel = normalizeUpdaterReleaseChannel(channels?.releaseChannel ?? UPDATER_RELEASE_CHANNEL);
-    // Sem escolha da pessoa, a edição instalada (relato do dono, 28/10/2026).
+    // Uma edição só desde a 3.3.0: uma escolha antiga da completa no INI
+    // (`UpdaterFeatureChannel = nexus-ws`) fica guardada, mas não vale mais.
     const featureChannel = channels?.featureChannel
       ? normalizeUpdaterFeatureChannel(channels.featureChannel)
-      : resolveUpdaterFeatureChannel(
-          settings?.General?.UpdaterFeatureChannel,
-          settings?.General?.UpdaterFeatureChannelChosen,
-          runningFeatureChannel
-        );
+      : runningFeatureChannel;
     try {
       const update = await invoke<{
         version: string; currentVersion: string;
@@ -4518,8 +4468,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [
     addToast,
     settings?.General?.CheckForUpdates,
-    settings?.General?.UpdaterFeatureChannel,
-    settings?.General?.UpdaterFeatureChannelChosen,
     runningFeatureChannel,
     runningEdition,
   ]);
@@ -4532,49 +4480,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ): Promise<boolean> => (await runUpdateCheck(manual, channels, options)) === "opened",
     [runUpdateCheck]
   );
-
-  /** Grava a edição escolhida de propósito: as próximas atualizações seguem nela. */
-  const saveEditionChoice = useCallback(async (channel: UpdaterFeatureChannel) => {
-    await invoke("update_setting", { section: "General", key: "UpdaterFeatureChannel", value: channel });
-    await invoke("update_setting", { section: "General", key: "UpdaterFeatureChannelChosen", value: "true" });
-    setSettings((prev) => ({
-      ...(prev || {}),
-      General: { ...(prev?.General || {}), UpdaterFeatureChannel: channel, UpdaterFeatureChannelChosen: "true" },
-    }));
-  }, []);
-
-  const switchEdition = useCallback(
-    async (target: UpdaterFeatureChannel): Promise<EditionSwitchOutcome> => {
-      try {
-        await saveEditionChoice(target);
-      } catch {
-        return "failed";
-      }
-      const outcome = await runUpdateCheck(true, { featureChannel: target }, { autoInstall: true, quiet: true });
-      return outcome === "opened" ? "started" : outcome === "none" ? "unavailable" : "failed";
-    },
-    [saveEditionChoice, runUpdateCheck]
-  );
-
-  const switchToCompleteEdition = useCallback(async (): Promise<boolean> => {
-    // Gravada antes da checagem: a setting mora no INI da pasta de dados e
-    // sobrevive à atualização, então toda checagem depois desta (inclusive a
-    // automática do boot, na edição completa) continua no canal completo.
-    try {
-      await saveEditionChoice("nexus-ws");
-    } catch (e) {
-      addToast(tr("Could not switch to the complete edition: {{error}}", { error: String(e) }), "error");
-      return false;
-    }
-    return checkForUpdates(
-      true,
-      { featureChannel: "nexus-ws" },
-      {
-        autoInstall: true,
-        noUpdateMessage: tr("The complete edition is not available right now. Try again later."),
-      }
-    );
-  }, [checkForUpdates, saveEditionChoice, addToast]);
 
   /**
    * Fechar o diálogo depois de "Skip This Version" tira também a faixa: a
@@ -4685,8 +4590,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setAccountFieldsOpen,
     importDialogOpen,
     setImportDialogOpen,
-    generatorDialogOpen,
-    setGeneratorDialogOpen,
     versionsDialogOpen,
     setVersionsDialogOpen,
     missingAssets,
@@ -4715,8 +4618,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     bottingAccountAction,
     afkStatus,
     refreshAfkStatus,
-    unsavedAccounts,
-    dismissUnsavedAccounts,
   };
   const settingsPart: SettingsPart = {
     settings,
@@ -4769,7 +4670,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     startOverForgottenPassword,
     setSettingsOpen,
     setThemeEditorOpen,
-    setNexusOpen,
     setScriptsOpen,
     importDialogTab,
     setImportDialogTab,
@@ -4884,7 +4784,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     openAfkMode,
     closeAfkMode,
     openBottingDialog,
-    openGeneratorDialog,
     diagnosticsOpen,
     setDiagnosticsOpen,
     browserCheckOpen,
@@ -4894,8 +4793,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setSessionDialogOpen,
     runningFeatureChannel,
     runningEdition,
-    switchToCompleteEdition,
-    switchEdition,
     openAccountRestriction,
     browserDownload,
     ensureBrowserDownload,

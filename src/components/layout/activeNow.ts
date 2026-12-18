@@ -12,7 +12,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ENABLE_NEXUS, ENABLE_WEBSERVER } from "../../featureFlags";
+import { ENABLE_WEBSERVER } from "../../featureFlags";
 import type { AppPage } from "../../store";
 
 export interface ActivityDef {
@@ -26,7 +26,6 @@ export interface ActivityDef {
 /** Cada coisa que pode estar ativa e em qual página da barra ela aparece. */
 export const ACTIVITIES = {
   afk: { page: "afk", label: "AFK is on" },
-  nexus: { page: "nexus", label: "Nexus is on" },
   webserver: { page: "webserver", label: "Web Server is on" },
   scripts: { page: "scripts", label: "A script is running" },
   pythonScripts: { page: "scripts", label: "A script is running", pro: true },
@@ -95,7 +94,7 @@ function safely(read: () => Promise<unknown>): () => void {
 /**
  * Alimenta as marcas do backend. Lote de avatares, janela Live e execuções
  * Python (só na PRO) vêm dos eventos que o backend já emite, com uma leitura ao
- * montar. Nexus e Web Server não emitem nada ao ligar: o estado é lido ao
+ * montar. O Web Server não emite nada ao ligar: o estado é lido ao
  * montar, a cada troca de página (quem ligou numa página vê o ponto ao sair) e
  * a cada 15 s. Um lugar só, montado na barra lateral.
  */
@@ -122,14 +121,6 @@ export function useBackendActivity(activePage: string): void {
   useEffect(() => {
     let disposed = false;
     const reads: (() => void)[] = [];
-    if (ENABLE_NEXUS) {
-      reads.push(
-        safely(async () => {
-          const s = await invoke<{ running?: boolean } | null>("get_nexus_status");
-          if (!disposed) setActivity("nexus", s?.running === true);
-        }),
-      );
-    }
     if (ENABLE_WEBSERVER) {
       reads.push(
         safely(async () => {

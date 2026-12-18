@@ -102,7 +102,7 @@ describe("UpdateDialog — notas da build PRO", () => {
     vi.stubGlobal("fetch", fetchMock);
     setStore({
       updateDialogOpen: true,
-      updateInfo: { ...INFO, body: "<!-- release-kind: fix -->\n**🩹 Hotfix**", featureChannel: "nexus-ws" as const, toFreeEdition: true },
+      updateInfo: { ...INFO, body: "<!-- release-kind: fix -->\n**🩹 Hotfix**", featureChannel: "standard" as const, toFreeEdition: true },
     });
     render(<UpdateDialog />);
     await waitFor(() => expect(screen.getAllByText(/Bug fixes/).length).toBeGreaterThan(0));

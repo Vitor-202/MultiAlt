@@ -40,7 +40,7 @@ describe("telas pequenas", () => {
   ).filter((rel) => read(rel).includes("modal-layer"));
 
   it("acha os diálogos", () => {
-    expect(dialogs.length).toBeGreaterThan(5);
+    expect(dialogs.length).toBeGreaterThan(4);
   });
 
   for (const rel of dialogs) {

@@ -50,7 +50,7 @@ pub enum UninstallChoice {
 #[serde(rename_all = "camelCase")]
 pub enum Item {
     /// `AccountData.json`, a chave e os arquivos ao lado (cópias, temporários,
-    /// "lembrar senha", contas não salvas, dados do Nexus).
+    /// "lembrar senha", contas não salvas, dados antigos do Nexus).
     AccountFile,
     /// `backups/`: cada zip leva o arquivo de contas e a chave.
     AccountBackups,
@@ -149,7 +149,8 @@ use crate::data::settings::{DATA_DIRS, DATA_FILES};
 /// Arquivos das contas, dentro da pasta de dados. Os do lado do
 /// `AccountData.json` saem da lista de limpeza do cofre (`store.rs`,
 /// `vault_key.rs`, `rescue.rs`); `RAMUnlock.bin` abre o cofre ("lembrar
-/// senha"); `AccountControlData.json` é a lista de contas do Nexus.
+/// senha"); `AccountControlData.json` é a lista de contas do antigo Nexus
+/// (saiu na 3.3.0; o arquivo fica no disco e só sai aqui, com os dados).
 pub const ACCOUNT_FILES: &[&str] = &[
     "AccountData.json",
     "AccountData.key",

@@ -31,7 +31,7 @@ type Info = {
   version: string; currentVersion: string;
   date: string; body: string;
   releaseChannel: "stable" | "beta";
-  featureChannel: "nexus-ws" | "standard";
+  featureChannel: "standard";
   autoInstall?: boolean;
 };
 
@@ -118,13 +118,12 @@ describe("UpdateDialog — surface", () => {
     expect(screen.getByText("Release Notes")).toBeInTheDocument();
   });
 
-  it("names the edition switches", () => {
+  // 3.3.0: one edition; an automatic install never talks about editions.
+  it("names the automatic install without an edition", () => {
     setInvokeMap({ download_selected_update: () => new Promise(() => {}) });
-    const a = open({ version: "0.1.6", featureChannel: "nexus-ws", autoInstall: true });
-    expect(screen.getByRole("dialog")).toHaveAccessibleName("Getting the complete edition");
-    a.view.unmount();
     open({ version: "0.1.6", featureChannel: "standard", autoInstall: true });
-    expect(screen.getByRole("dialog")).toHaveAccessibleName("Switching to the standard edition");
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Updating MultiAlt");
+    expect(document.body.textContent ?? "").not.toMatch(/edition/i);
   });
 
   it("speaks Portuguese", async () => {
@@ -436,9 +435,9 @@ describe("UpdateDialog — install", () => {
 
 describe("UpdateDialog — skip and remind", () => {
   it("Skip This Version remembers the version for this channel pair and closes", async () => {
-    const { store } = open({ releaseChannel: "beta", featureChannel: "nexus-ws" });
+    const { store } = open({ releaseChannel: "beta", featureChannel: "standard" });
     await userEvent.click(screen.getByRole("button", { name: "Skip this version" }));
-    expect(localStorage.getItem("skipped-update-version:beta:nexus-ws")).toBe("0.1.7");
+    expect(localStorage.getItem("skipped-update-version:beta:standard")).toBe("0.1.7");
     expect(store.setUpdateDialogOpen).toHaveBeenCalledWith(false);
   });
 
@@ -456,7 +455,7 @@ describe("UpdateDialog — edition switch installs by itself", () => {
   it("downloads once on open, then installs when ready", async () => {
     const download = deferred();
     setInvokeMap({ download_selected_update: () => download.promise, install_selected_update: () => new Promise(() => {}) });
-    open({ version: "0.1.6", featureChannel: "nexus-ws", autoInstall: true });
+    open({ version: "0.1.6", featureChannel: "standard", autoInstall: true });
     await waitFor(() => expect(calls("download_selected_update")).toHaveLength(1));
     await act(async () => download.resolve());
     expect(await screen.findByText("Installing v0.1.6")).toBeInTheDocument();

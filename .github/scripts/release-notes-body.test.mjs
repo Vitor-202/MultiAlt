@@ -52,8 +52,8 @@ describe("buildReleaseBody", () => {
     expect(body).toContain("## Contributors\n\n- @a\n- @b");
   });
 
-  it("has the Full installer section", () => {
-    expect(buildReleaseBody(base)).toContain("### Full installer");
+  it("has no full installer any more (one edition since 3.3.0)", () => {
+    expect(buildReleaseBody(base)).not.toMatch(/Full installer|Full-Setup|Nexus/);
   });
 
   it("matches the exact layout the release workflow publishes today", () => {
@@ -73,14 +73,9 @@ describe("buildReleaseBody", () => {
         "<details>",
         "<summary>Other files</summary>",
         "",
-        "- `MultiAlt-Full-Setup.msi`: the full installer (below).",
         "- `zz-…sig`: signatures for the auto-updater. You don't need them.",
         "",
         "</details>",
-        "",
-        "### Full installer",
-        "",
-        "`MultiAlt-Full-Setup.msi` has every feature, including extra Windows integrations (window and audio control, local Web API, Nexus). It updates itself to the next full version. For everyday use, most people should use `MultiAlt-Setup.msi`.",
         "",
         "## What's Changed",
         "",

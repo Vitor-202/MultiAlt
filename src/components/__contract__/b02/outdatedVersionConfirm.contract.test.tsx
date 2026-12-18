@@ -42,7 +42,7 @@ describe("OutdatedVersionConfirm contract", () => {
   });
 
   // 01/12/2026: o botão de trocar diz que tira o padrão (um cliente perdeu o padrão sem perceber), e "manter esta
-  // versão" para de perguntar quando o executor da pessoa precisa dela.
+  // versão" para de perguntar quando um programa da pessoa precisa dela.
   it("offers the four choices, switch first and focused", async () => {
     await ask();
     const buttons = screen.getAllByRole("button").map((b) => b.textContent);

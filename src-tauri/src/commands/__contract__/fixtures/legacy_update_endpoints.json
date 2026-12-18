@@ -1,0 +1,15 @@
+{
+  "_comment": "Frozen: the update addresses that every build up to 3.2.x queries (copied from update_endpoint before the single edition, 16/12/2026). Old installs keep querying these forever, so each one must keep answering with the single-edition installer. Read by updater.rs, .github/scripts/update-manifest-platforms.test.mjs and server/license/test/singleEditionMigration.test.ts. Never edit an entry: only add.",
+  "freeManifestRoot": "https://raw.githubusercontent.com/luanmacea/MultiAlt/update-manifests",
+  "licenseApiBase": "https://api.multialt.net",
+  "installed": [
+    { "edition": "standard", "release": "stable", "url": "https://raw.githubusercontent.com/luanmacea/MultiAlt/update-manifests/stable/latest.json", "manifest": "stable/latest.json" },
+    { "edition": "standard", "release": "beta", "url": "https://raw.githubusercontent.com/luanmacea/MultiAlt/update-manifests/beta/latest.json", "manifest": "beta/latest.json" },
+    { "edition": "nexus-ws", "release": "stable", "url": "https://raw.githubusercontent.com/luanmacea/MultiAlt/update-manifests/stable-nexus-ws/latest.json", "manifest": "stable-nexus-ws/latest.json" },
+    { "edition": "nexus-ws", "release": "beta", "url": "https://raw.githubusercontent.com/luanmacea/MultiAlt/update-manifests/beta-nexus-ws/latest.json", "manifest": "beta-nexus-ws/latest.json" },
+    { "edition": "pro", "release": "stable", "url": "https://api.multialt.net/v1/update/pro/%7B%7Btarget%7D%7D/%7B%7Barch%7D%7D/%7B%7Bcurrent_version%7D%7D", "proChannel": "pro" },
+    { "edition": "pro", "release": "beta", "url": "https://api.multialt.net/v1/update/pro/%7B%7Btarget%7D%7D/%7B%7Barch%7D%7D/%7B%7Bcurrent_version%7D%7D", "proChannel": "pro" },
+    { "edition": "pro-standard", "release": "stable", "url": "https://api.multialt.net/v1/update/pro-standard/%7B%7Btarget%7D%7D/%7B%7Barch%7D%7D/%7B%7Bcurrent_version%7D%7D", "proChannel": "pro-standard" },
+    { "edition": "pro-standard", "release": "beta", "url": "https://api.multialt.net/v1/update/pro-standard/%7B%7Btarget%7D%7D/%7B%7Barch%7D%7D/%7B%7Bcurrent_version%7D%7D", "proChannel": "pro-standard" }
+  ]
+}

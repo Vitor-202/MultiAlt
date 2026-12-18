@@ -13,7 +13,7 @@ import { Button } from "../ui/Button";
 const FAQ: Array<{ title: string; description: string }> = [
   {
     title: "How do I add an account?",
-    description: "Use Add on the Accounts page: sign in with the browser, paste a cookie, import a file or create new accounts.",
+    description: "Use Add on the Accounts page: sign in with the browser, paste a cookie or import a file.",
   },
   {
     title: "How do I play with several accounts at once?",

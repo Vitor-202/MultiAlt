@@ -12,10 +12,10 @@
 //! `net::ERR_HTTP_RESPONSE_CODE_FAILURE`, e um 429 com página volta "certo" —
 //! nos dois casos o código HTTP pode ser lido depois em `performance`.
 //!
-//! Este arquivo é das duas edições: a checagem do navegador (grátis) e o
-//! criador de contas (PRO) usam as mesmas peças. Ver docs/features/chromium.md.
+//! Este arquivo é das duas edições: a checagem do navegador e o login usam as
+//! mesmas peças. Ver docs/features/chromium.md.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -46,8 +46,6 @@ pub(crate) enum PageLoadFailure {
     Net(String),
     /// O Roblox respondeu com um código de erro (429 = limite de pedidos).
     Http(u16),
-    /// A página abriu, mas o formulário esperado não apareceu.
-    FormMissing,
 }
 
 impl PageLoadFailure {
@@ -107,44 +105,6 @@ pub(crate) async fn load_page(cdp: &mut CdpClient, url: &str, deadline: Duration
         _ => None,
     };
     decide_page_load(navigated, status)
-}
-
-/// O que fazer depois da falha número `failures` (1 = a primeira).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RecoveryStep {
-    /// Tentar de novo no mesmo navegador.
-    Retry,
-    /// Fechar só o navegador que o app abriu, soltar as travas do perfil e
-    /// abrir de novo.
-    RestartBrowser,
-    /// Abrir num perfil temporário novo (e dizer isso no Console).
-    FreshProfile,
-    /// Parar e mostrar o motivo.
-    GiveUp,
-}
-
-/// A escada de recuperação. O limite do Roblox (429) para na hora: insistir só
-/// estende o bloqueio. Página que abriu sem o formulário, ou outro código HTTP,
-/// tenta uma vez mais. Rede travada ou navegador mudo sobe a escada inteira.
-pub(crate) fn next_recovery_step(failures: u32, last: &PageLoadFailure) -> RecoveryStep {
-    if last.is_rate_limited() {
-        return RecoveryStep::GiveUp;
-    }
-    match last {
-        PageLoadFailure::FormMissing | PageLoadFailure::Http(_) => {
-            if failures <= 1 {
-                RecoveryStep::Retry
-            } else {
-                RecoveryStep::GiveUp
-            }
-        }
-        _ => match failures {
-            0 | 1 => RecoveryStep::Retry,
-            2 => RecoveryStep::RestartBrowser,
-            3 => RecoveryStep::FreshProfile,
-            _ => RecoveryStep::GiveUp,
-        },
-    }
 }
 
 /// Os arquivos de trava que o Chromium deixa no perfil quando é fechado à
@@ -250,7 +210,7 @@ const RELEASE_LIMIT: Duration = Duration::from_secs(8);
 const RELEASE_STEP: Duration = Duration::from_millis(250);
 
 /// Solta o perfil: fecha os processos que ainda o usam e apaga as travas; com
-/// `wipe`, apaga o perfil inteiro (o perfil anônimo do login e do criador).
+/// `wipe`, apaga o perfil inteiro (o perfil anônimo do login).
 /// `true` quando o perfil ficou livre dentro do prazo.
 pub(crate) async fn release_profile(profile: &Path, wipe: bool) -> bool {
     if !profile.exists() {
@@ -278,19 +238,10 @@ pub(crate) async fn release_profile(profile: &Path, wipe: bool) -> bool {
     }
 }
 
-/// Um perfil temporário novo, em `%TEMP%`, para a última tentativa. Quem o
-/// abre o apaga no fim.
-pub(crate) fn fresh_temp_profile() -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    std::env::temp_dir().join(format!("multialt-browser-{}-{nanos}", std::process::id()))
-}
-
 #[cfg(test)]
 mod page_load_tests {
     use super::*;
+    use std::path::PathBuf;
 
     /// O relato: o erro do navegador era jogado fora. Cada forma que o
     /// `navigate` falha vira um motivo que dá para mostrar.
@@ -331,34 +282,6 @@ mod page_load_tests {
         assert!(PageLoadFailure::Http(429).is_rate_limited());
         assert!(!PageLoadFailure::Http(403).is_rate_limited());
         assert!(!PageLoadFailure::Timeout.is_rate_limited());
-    }
-
-    /// Nunca carregar para sempre: tenta de novo, depois reabre o navegador,
-    /// depois um perfil novo, e só então desiste.
-    #[test]
-    fn a_stuck_page_climbs_the_whole_ladder() {
-        let stuck = PageLoadFailure::Timeout;
-        assert_eq!(next_recovery_step(1, &stuck), RecoveryStep::Retry);
-        assert_eq!(next_recovery_step(2, &stuck), RecoveryStep::RestartBrowser);
-        assert_eq!(next_recovery_step(3, &stuck), RecoveryStep::FreshProfile);
-        assert_eq!(next_recovery_step(4, &stuck), RecoveryStep::GiveUp);
-        let net = PageLoadFailure::Net("net::ERR_CONNECTION_RESET".into());
-        assert_eq!(next_recovery_step(2, &net), RecoveryStep::RestartBrowser);
-        assert_eq!(next_recovery_step(2, &PageLoadFailure::BrowserGone), RecoveryStep::RestartBrowser);
-    }
-
-    /// Insistir com o Roblox limitando só estende o bloqueio.
-    #[test]
-    fn rate_limiting_stops_at_once() {
-        assert_eq!(next_recovery_step(1, &PageLoadFailure::Http(429)), RecoveryStep::GiveUp);
-    }
-
-    #[test]
-    fn a_page_without_the_form_or_another_http_error_retries_once() {
-        assert_eq!(next_recovery_step(1, &PageLoadFailure::FormMissing), RecoveryStep::Retry);
-        assert_eq!(next_recovery_step(2, &PageLoadFailure::FormMissing), RecoveryStep::GiveUp);
-        assert_eq!(next_recovery_step(1, &PageLoadFailure::Http(403)), RecoveryStep::Retry);
-        assert_eq!(next_recovery_step(2, &PageLoadFailure::Http(403)), RecoveryStep::GiveUp);
     }
 
     /// Só o navegador do perfil do app: o Chrome da pessoa e outro perfil
@@ -431,15 +354,6 @@ mod page_load_tests {
         assert!(kept.join("Default").join("Cookies").exists(), "persistent profile keeps its data");
         assert!(release_profile(&base.join("missing"), true).await);
         std::fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
-    fn the_temp_profile_is_new_and_under_temp() {
-        let a = fresh_temp_profile();
-        std::thread::sleep(Duration::from_millis(2));
-        let b = fresh_temp_profile();
-        assert_ne!(a, b);
-        assert!(a.starts_with(std::env::temp_dir()));
     }
 
     /// Com o Chromium de verdade (`RAM_CHROME_BINARY`): um servidor que aceita

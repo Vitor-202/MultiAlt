@@ -82,12 +82,9 @@ jobs:
       - run: cargo fetch --locked
         working-directory: src-tauri
       - run: bun run test
-      # As duas edições: só Nexus e Web API mudam entre elas.
-      - name: Build (full edition flags)
-        env: { VITE_ENABLE_NEXUS: "true", VITE_ENABLE_WEBSERVER: "true", VITE_ENABLE_AVATAR_BATCH: "true" }
-        run: bun run build
-      - name: Build (standard edition flags)
-        env: { VITE_ENABLE_NEXUS: "false", VITE_ENABLE_WEBSERVER: "false", VITE_ENABLE_AVATAR_BATCH: "true" }
+      # A edição única (3.3.0), com o Web Server.
+      - name: Build (single edition flags)
+        env: { VITE_ENABLE_WEBSERVER: "true", VITE_ENABLE_AVATAR_BATCH: "true" }
         run: bun run build
 
   verify:

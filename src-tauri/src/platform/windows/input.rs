@@ -465,7 +465,7 @@ fn click_point_with_plan(
                 crate::AfkMouseStep::MoveTo(x, y) => {
                     at = (x, y);
                     let (nx, ny) = crate::afk_absolute_input(x, y, desktop);
-                    // Movimento injetado recusado (driver de anti-cheat, por
+                    // Movimento injetado recusado (driver de proteção de jogos, por
                     // exemplo): o cursor é posto no ponto (`afk_move_to_point`).
                     let moved = crate::afk_move_to_point(
                         || send_mouse(nx, ny, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK),

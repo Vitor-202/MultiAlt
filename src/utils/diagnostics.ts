@@ -255,7 +255,7 @@ function diagnosticTextWithoutPaths(check: DiagnosticCheck, t: T): DiagnosticTex
     case "browserBinary.manualInvalid":
       return {
         title: t("The custom browser path doesn't point to a browser file"),
-        detail: t("Fix or clear Custom browser executable in Settings > Accounts. Logins and account creation stop until then."),
+        detail: t("Fix or clear Custom browser executable in Settings > Accounts. Logins stop until then."),
       };
     case "browserBinary.damaged":
       return {

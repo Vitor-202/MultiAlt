@@ -921,7 +921,7 @@ export function ScriptsPage({ active, onLeave }: { active: boolean; onLeave: () 
         </span>
         <span className="block mt-0.5">
           {t(
-            "Scripts run in a sandboxed Web Worker and talk to the app through the ram.* API. They cannot inject code into the Roblox client and never receive account cookies or passwords."
+            "Scripts run in a sandboxed Web Worker and talk to the app through the ram.* API. They never receive account cookies or passwords."
           )}
         </span>
       </>

@@ -20,7 +20,6 @@ export const RESET_KEPT = [
   "App lock, password and encryption",
   "Update channel and edition",
   "Web server password and other keys you typed",
-  "The original PC identifiers saved by Isolation",
   "Accounts, groups, favorites, presets, scripts, themes, Discord alerts and every other page",
 ] as const;
 

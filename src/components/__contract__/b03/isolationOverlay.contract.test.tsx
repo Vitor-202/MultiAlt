@@ -1,7 +1,7 @@
 /**
  * B03 contract: the isolation progress card (`IsolationProgressOverlay`),
  * driven by the `isolation-progress` event. Title per stage, the "skipped"
- * notice shown once until an isolation really runs, the UAC hint, the
+ * notice shown once until an isolation really runs, the
  * cleaned-paths chips and the auto-hide after a finished stage. See
  * docs/gpl-rewrite/specs/B03-isolation.md, §11.
  */
@@ -43,24 +43,14 @@ describe("IsolationProgressOverlay contract — stages", () => {
   it.each([
     ["starting", false, "Pre-launch isolation", "status"],
     ["wiping-cache", false, "Pre-launch isolation", "status"],
-    ["requesting-elevation", false, "Pre-launch isolation", "status"],
-    ["spoof-applied", false, "Pre-launch isolation", "status"],
     ["finished", true, "Isolation complete", "status"],
-    ["spoof-skipped", true, "Isolation complete", "status"],
-    ["spoof-failed", true, "Isolation issue", "alert"],
     ["skipped", true, "Isolation skipped", "status"],
   ])("%s → title %s", async (stage, finished, title, role) => {
     await mount();
     emit(stage, `message for ${stage}`, finished as boolean);
-    const card = await screen.findByRole(role as "status" | "alert");
+    const card = await screen.findByRole(role as "status");
     expect(card).toHaveTextContent(title as string);
     expect(card).toHaveTextContent(`message for ${stage}`);
-  });
-
-  it("asks to accept the UAC prompt while elevating", async () => {
-    await mount();
-    emit("requesting-elevation", "Waiting for UAC consent (MachineGuid rotation)", false);
-    expect(await screen.findByText("Accept the UAC prompt to continue")).toBeInTheDocument();
   });
 
   it("shows the cleaned paths and freed size only when there is something", async () => {

@@ -3,9 +3,7 @@ import { type UseSettingsReturn } from "../../hooks/useSettings";
 import { useTr } from "../../i18n/text";
 import { PRO_COMPILED } from "../../upgrade/compiledEdition";
 import { useStore } from "../../store";
-import { resolveUpdaterFeatureChannel } from "../../updaterChannels";
 import { Toggle } from "../ui/Toggle";
-import { EditionRow } from "./EditionRow";
 import { SettingsPane } from "./settingsLayout";
 import { ActionCard } from "./settingsParts";
 import { SettingsGroup } from "./SettingsGroup";
@@ -15,8 +13,8 @@ const LicenseSettingsRow = PRO_COMPILED
   : null;
 
 /**
- * Settings › Updates: licença (PRO), checagem automática na abertura, a edição
- * instalada e a checagem pedida agora. O canal Beta × Stable saiu em
+ * Settings › Updates: licença (PRO), checagem automática na abertura e a
+ * checagem pedida agora. A escolha de edição saiu na 3.3.0 (uma edição só). O canal Beta × Stable saiu em
  * 14/11/2026 (o app sempre lê `beta`, que também olha o `stable`).
  */
 export function UpdatesTab({ s }: { s: UseSettingsReturn }) {
@@ -29,14 +27,9 @@ export function UpdatesTab({ s }: { s: UseSettingsReturn }) {
     if (running.current) return;
     running.current = true;
     setChecking(true);
-    // Sem escolha de propósito, a checagem segue a edição instalada.
-    const featureChannel = resolveUpdaterFeatureChannel(
-      s.get("General", "UpdaterFeatureChannel", ""),
-      s.get("General", "UpdaterFeatureChannelChosen", ""),
-      store.runningFeatureChannel ?? "standard"
-    );
+    // Uma edição só (3.3.0): a checagem segue a instalada.
     try {
-      await store.checkForUpdates(true, { featureChannel });
+      await store.checkForUpdates(true, { featureChannel: store.runningFeatureChannel ?? "standard" });
     } catch {
       // O store mostra o resultado; uma rejeição aqui não tem mais o que dizer.
     } finally {
@@ -47,7 +40,7 @@ export function UpdatesTab({ s }: { s: UseSettingsReturn }) {
 
   return (
     <SettingsPane>
-      <SettingsGroup id="updates-version-and-edition" title={t("Version and edition")}>
+      <SettingsGroup id="updates-version-and-edition" title={t("Your version")}>
       {LicenseSettingsRow && (
         <Suspense fallback={null}>
           <LicenseSettingsRow />
@@ -59,7 +52,6 @@ export function UpdatesTab({ s }: { s: UseSettingsReturn }) {
         checked={s.getBool("General", "CheckForUpdates")}
         onChange={(on) => s.setBool("General", "CheckForUpdates", on)}
       />
-      <EditionRow s={s} />
       <ActionCard
         title={t("Look for updates now")}
         description={t("Checks for a new version right now")}

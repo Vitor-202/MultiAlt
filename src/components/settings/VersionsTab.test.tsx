@@ -111,10 +111,10 @@ describe("Settings › Versions follows changes made elsewhere", () => {
 });
 
 /**
- * Executor que só roda numa versão velha (cliente PRO com o Volt, 01/12/2026): a versão mantida de propósito aparece
- * marcada, com a pasta para copiar e um botão para desfazer; o atalho instala a versão colada e a deixa padrão e mantida.
+ * Versão mantida de propósito: aparece marcada, com a pasta para copiar e um botão para desfazer. O atalho
+ * "Your executor" saiu na 3.3.0 (16/12/2026).
  */
-describe("Settings › Versions › versions kept for an executor", () => {
+describe("Settings › Versions › versions kept on purpose", () => {
   function keptBackend(list: unknown[], calls: Array<[string, unknown]>) {
     setInvokeHandler((cmd, args) => {
       calls.push([cmd, args]);
@@ -122,7 +122,7 @@ describe("Settings › Versions › versions kept for an executor", () => {
       if (cmd === "versions_list_installed") return list;
       if (cmd === "versions_install") {
         const a = args as { channel: string; versionHash: string };
-        return { channel: a.channel, versionHash: a.versionHash, installPath: "C:/MultiAlt/Versions/x", displayVersion: null, userLabel: "Executor" };
+        return { channel: a.channel, versionHash: a.versionHash, installPath: "C:/MultiAlt/Versions/x", displayVersion: null, userLabel: null };
       }
       return undefined;
     });
@@ -130,50 +130,22 @@ describe("Settings › Versions › versions kept for an executor", () => {
 
   it("shows a kept version with its folder and undoes it", async () => {
     const calls: Array<[string, unknown]> = [];
-    keptBackend([{ ...installed[0], installPath: "C:/MultiAlt/Versions/volt", userLabel: "Volt", keepOutdated: true }, installed[1]], calls);
+    keptBackend([{ ...installed[0], installPath: "C:/MultiAlt/Versions/legacy", userLabel: "Legacy", keepOutdated: true }, installed[1]], calls);
     render(<Harness />);
-    expect(await screen.findByText("Volt: kept on purpose")).toBeInTheDocument();
+    expect(await screen.findByText("Legacy: kept on purpose")).toBeInTheDocument();
     expect(screen.getAllByTestId("kept-version")).toHaveLength(1);
-    expect(screen.getByTitle("C:/MultiAlt/Versions/volt")).toBeInTheDocument();
+    expect(screen.getByTitle("C:/MultiAlt/Versions/legacy")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Stop keeping" }));
     await waitFor(() =>
       expect(calls).toContainEqual(["versions_set_keep_outdated", { versionId: "LIVE:version-oldoldoldold0001", keep: false }])
     );
   });
 
-  it("installs a pasted version (or a folder path that has it), makes it the default and keeps it", async () => {
-    const calls: Array<[string, unknown]> = [];
-    keptBackend(installed, calls);
-    render(<Harness />);
-    const field = await screen.findByRole("textbox", { name: "Version or folder" });
-    await userEvent.type(field, "C:\\Volt\\Roblox\\VERSION-2C6FD5E09AAF4CFA\\");
-    await userEvent.click(screen.getByRole("button", { name: "Use this version" }));
-    await waitFor(() => expect(calls.map(([cmd]) => cmd)).toContain("versions_set_keep_outdated"));
-    const install = calls.find(([cmd]) => cmd === "versions_install")?.[1] as { versionHash: string; channel: string };
-    expect(install).toMatchObject({ channel: "LIVE", versionHash: "version-2c6fd5e09aaf4cfa" });
-    expect(calls).toContainEqual(["versions_set_default", { versionId: "LIVE:version-2c6fd5e09aaf4cfa" }]);
-    expect(calls).toContainEqual(["versions_set_keep_outdated", { versionId: "LIVE:version-2c6fd5e09aaf4cfa", keep: true }]);
-    expect(await screen.findByTitle("C:/MultiAlt/Versions/x")).toBeInTheDocument();
-  });
-
-  it("uses an installed version without installing it again", async () => {
-    const calls: Array<[string, unknown]> = [];
-    const executor = { channel: "LIVE", versionHash: "version-0123456789abcdef", installPath: "C:/v3", displayVersion: null, userLabel: null };
-    keptBackend([...installed, executor], calls);
-    render(<Harness />);
-    await userEvent.type(await screen.findByRole("textbox", { name: "Version or folder" }), "version-0123456789ABCDEF");
-    await userEvent.click(screen.getByRole("button", { name: "Use this version" }));
-    await waitFor(() =>
-      expect(calls).toContainEqual(["versions_set_keep_outdated", { versionId: "LIVE:version-0123456789abcdef", keep: true }])
-    );
-    expect(calls.map(([cmd]) => cmd)).not.toContain("versions_install");
-  });
-
-  it("says what to paste when the text has no version", async () => {
+  it("no longer has the shortcut that installed a version for a third-party program", async () => {
     keptBackend(installed, []);
     render(<Harness />);
-    await userEvent.type(await screen.findByRole("textbox", { name: "Version or folder" }), "Volt");
-    await userEvent.click(screen.getByRole("button", { name: "Use this version" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("version-");
+    expect(await screen.findByText("Installed versions")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Version or folder" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use this version" })).not.toBeInTheDocument();
   });
 });

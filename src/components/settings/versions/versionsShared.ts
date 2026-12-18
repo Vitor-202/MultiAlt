@@ -4,7 +4,7 @@ export interface VersionEntry {
   channel: string; versionHash: string; installPath: string;
   /** Version number Roblox reports, and the name the user gave it (if any). */
   displayVersion: string | null; userLabel: string | null;
-  /** Kept on purpose even when outdated (an executor needs it): opens without asking. Absent means false. */
+  /** Kept on purpose even when outdated: opens without asking. Absent means false. */
   keepOutdated?: boolean;
 }
 

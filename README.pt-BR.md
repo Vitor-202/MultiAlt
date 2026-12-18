@@ -5,8 +5,6 @@
 
 <p align="center">
   <a href="https://multialt.net/get/readme/"><img src="Images/download-button-pt.svg" alt="Baixar para Windows (instalador .msi)" width="380"></a>
-  &nbsp;
-  <a href="https://github.com/luanmacea/MultiAlt/releases/latest/download/MultiAlt-Full-Setup.msi"><img src="Images/download-full-button-pt.svg" alt="Baixar versão completa (Nexus e web server)" width="380"></a>
   <br>
   <sub>Windows 10/11 · <a href="https://multialt.com.br/pt/">🌐 site</a> · <a href="https://www.youtube.com/@MultiAltApp">▶ YouTube</a> · <a href="https://www.instagram.com/multialt.app/">📷 Instagram</a> · <a href="https://www.tiktok.com/@multialt.app">🎵 TikTok</a> · <a href="https://discord.gg/NPvyWgKbfH">💬 Discord</a></sub>
 </p>
@@ -41,7 +39,6 @@ Baixe só deste repositório. Os arquivos `zz-…sig` da [página da release](ht
 | Funcionalidade | O que faz |
 | :--- | :--- |
 | Várias formas de adicionar | Login pelo navegador, cookie, `usuario:senha`, `usuario:senha:cookie`, arrastar um cookie para a lista, ou importar o `AccountData.json` do RAM antigo |
-| Preenchimento de cadastro | **PRO.** Preenche o cadastro do Roblox no navegador embutido: o app coloca nome, senha, data e gênero, e você resolve o CAPTCHA e verifica a conta. Prefixo de nome para o lote inteiro |
 | Contas criptografadas | As contas ficam sempre criptografadas no disco — com a sua senha, ou com uma chave do aparelho se você não definir uma. "Lembrar senha" opcional |
 | Grupos e ordem | Arrastar e soltar, grupos, ordem manual que sobrevive a fechar o app, alias de até 240 caracteres, descrição, campos livres |
 | Status ao vivo | Quem está online, em jogo ou no Studio, qual sessão expirou e quais contas estão paradas há 20+ dias |
@@ -76,9 +73,9 @@ Baixe só deste repositório. Os arquivos `zz-…sig` da [página da release](ht
 | Watcher | Avisa quando uma janela do Roblox para de responder, e fecha o cliente que perdeu a conexão, ficou sem memória ou mudou de título (detecção de beta) |
 | PC acordado | O PC não entra em suspensão enquanto o Modo AFK, o Auto Rejoin ou a reconexão automática estão rodando |
 | Otimização | Limite de FPS, gráficos, tamanho de janela, prioridade do processo, EcoQoS, limites de CPU/memória e FastFlags — um perfil para jogar normal e perfis separados para mains e alts do Auto Rejoin |
-| Isolamento pré-launch | Limpa o cache e os logs do Roblox antes de cada launch e pode trocar o MachineGuid e o MAC do PC, com backup para restaurar, para manter as contas separadas (Windows, só com nenhum cliente aberto) |
+| Isolamento pré-launch | Limpa o cache e os logs do Roblox antes de cada launch para manter as contas separadas (Windows, só com nenhum cliente aberto) |
 | Scripts | Automação em JavaScript dentro do gerenciador (isolada, com permissões por script) pela API `ram.*` |
-| API Web local / Nexus | API HTTP local e servidor WebSocket para ferramentas externas e o `Nexus.lua` (não vem no instalador padrão) |
+| API Web local | API HTTP local para os seus scripts e ferramentas |
 
 ### App
 | Funcionalidade | O que faz |

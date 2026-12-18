@@ -99,7 +99,7 @@ export interface SelectionResult<K extends ListKey> {
 
 /**
  * Clique com a regra da lista principal de contas (`handleSelect` em store.tsx), para as listas em que clicar na
- * linha escolhe a linha (Nexus › Control, 01/12/2026):
+ * linha escolhe a linha (01/12/2026):
  * - clique: só a clicada fica selecionada;
  * - Ctrl/Cmd+clique: liga ou desliga a clicada, sem mexer nas outras;
  * - Shift+clique: o intervalo desde a âncora (a última clicada) substitui a seleção; com Ctrl, soma a ela;

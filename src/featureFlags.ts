@@ -11,14 +11,17 @@ function parseBooleanEnv(raw: EnvValue, fallback: boolean): boolean {
   return fallback;
 }
 
-export const ENABLE_NEXUS = parseBooleanEnv(import.meta.env.VITE_ENABLE_NEXUS, true);
+/**
+ * Página Web Server (API HTTP local). Anda com a feature Rust `webserver`, no
+ * `standard` da edição única desde a 3.3.0. Desligada, o item some da barra.
+ */
 export const ENABLE_WEBSERVER = parseBooleanEnv(import.meta.env.VITE_ENABLE_WEBSERVER, true);
 
 /**
  * Distribuir avatares salvos entre várias contas (aba Distribute da página
- * Avatars). Anda junto com a feature Rust `avatar-batch`: a edição completa
- * compila os dois ligados, a padrão os dois desligados — e aí a aba mostra o
- * cartão que leva à edição completa (ver docs/features/avatars.md).
+ * Avatars). Anda junto com a feature Rust `avatar-batch` (no `standard`).
+ * Desligada, a aba só diz que a distribuição não está na build (ver
+ * docs/features/avatars.md).
  */
 export const ENABLE_AVATAR_BATCH = parseBooleanEnv(import.meta.env.VITE_ENABLE_AVATAR_BATCH, true);
 

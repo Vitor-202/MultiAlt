@@ -1,7 +1,11 @@
 /** Release channel of a manifest: the app always reads `beta`, which also looks at `stable`. */
 export type UpdaterReleaseChannel = "stable" | "beta";
-/** The two free editions, as the update manifests name them. */
-export type UpdaterFeatureChannel = "nexus-ws" | "standard";
+/**
+ * The free edition, as the update manifests name it. Since 3.3.0 there is one
+ * edition (owner, 16/12/2026); the old complete edition (`nexus-ws`) is gone and
+ * every name it had reads as this one.
+ */
+export type UpdaterFeatureChannel = "standard";
 /**
  * O canal de release que o app usa. Settings › Updates não oferece mais Beta ×
  * Stable (pedido do dono, 14/11/2026): quem tinha escolhido `stable` ficaria
@@ -12,49 +16,19 @@ export type UpdaterFeatureChannel = "nexus-ws" | "standard";
  */
 export const UPDATER_RELEASE_CHANNEL: UpdaterReleaseChannel = "beta";
 
-export type ProEdition = "pro-standard" | "pro";
+export type ProEdition = "pro";
 export type AppEdition = UpdaterFeatureChannel | ProEdition;
 
-/** Na ordem da lista em Settings › Updates › Edition. */
-export const APP_EDITIONS: readonly AppEdition[] = ["standard", "nexus-ws", "pro-standard", "pro"];
-
 export function isProEdition(edition: AppEdition): edition is ProEdition {
-  return edition === "pro" || edition === "pro-standard";
+  return edition === "pro";
 }
 
-/** A edição leva Nexus e o Web Server (é uma das completas)? */
-export function isFullEdition(edition: AppEdition): boolean {
-  return edition === "nexus-ws" || edition === "pro";
-}
+/** Os nomes antigos das PRO (as duas edições até a 3.2.x e os apelidos do backend). */
+const PRO_ALIASES = new Set(["pro", "pro-standard", "pro-full", "pro-nexus-ws"]);
 
-/** A edição que o backend diz estar rodando (`get_running_feature_channel`), sem perder as PRO. */
+/** A edição que o backend diz estar rodando (`get_running_feature_channel`), sem perder a PRO. */
 export function normalizeAppEdition(value: string | null | undefined): AppEdition {
-  const normalized = (value ?? "").toLowerCase();
-  // Mesmos apelidos do backend (`normalize_updater_feature_channel`): `pro-full`
-  // e `pro-nexus-ws` são a PRO completa (decisão do dono, D6 da spec B12).
-  if (normalized === "pro" || normalized === "pro-full" || normalized === "pro-nexus-ws") return "pro";
-  if (normalized === "pro-standard") return "pro-standard";
-  return normalizeUpdaterFeatureChannel(normalized);
-}
-
-export function installedProEdition(running: AppEdition): ProEdition {
-  return running === "pro-standard" ? "pro-standard" : "pro";
-}
-
-/**
- * O caminho de cada troca em Settings › Updates › Edition. Cada um reusa o que
- * já existe: a troca de edição do updater entre as grátis, o "Update to PRO"
- * (`license_upgrade_to_pro`, que também troca entre as duas PRO) e a volta ao
- * grátis (`license_downgrade_to_free`).
- */
-export type EditionSwitchKind = "none" | "free-switch" | "upgrade-pro" | "pro-switch" | "downgrade-free";
-
-export function editionSwitchKind(installed: AppEdition, target: AppEdition): EditionSwitchKind {
-  if (installed === target) return "none";
-  if (isProEdition(installed) && isProEdition(target)) return "pro-switch";
-  if (isProEdition(target)) return "upgrade-pro";
-  if (isProEdition(installed)) return "downgrade-free";
-  return "free-switch";
+  return PRO_ALIASES.has((value ?? "").toLowerCase()) ? "pro" : "standard";
 }
 
 /** Lower case, no trim: only the exact word `stable` picks the stable channel. */
@@ -62,29 +36,9 @@ export function normalizeUpdaterReleaseChannel(raw: string | null | undefined): 
   return (raw ?? "").toLowerCase() === "stable" ? "stable" : "beta";
 }
 
-/** Words that name the complete free edition (Nexus + Web Server). */
-const COMPLETE_FREE_ALIASES = new Set(["nexus-ws", "nexus", "full"]);
-
-/** The free vocabulary only: anything else, PRO editions included, is the standard edition. */
-export function normalizeUpdaterFeatureChannel(raw: string | null | undefined): UpdaterFeatureChannel {
-  return COMPLETE_FREE_ALIASES.has((raw ?? "").toLowerCase()) ? "nexus-ws" : "standard";
-}
-/**
- * A edição para a qual o app atualiza: a que a pessoa **escolheu** (Settings ›
- * Updates ou o botão da edição completa: `UpdaterFeatureChannelChosen = true`),
- * ou, sem escolha, **a que está instalada** (`running`, do backend).
- *
- * Relato do dono (28/10/2026): instalou a completa e o app atualizou para a
- * padrão. O `UpdaterFeatureChannel` do INI vinha de uma instalação anterior da
- * padrão (a versão nova nunca reescreve chave que existe), e era seguido mesmo
- * sem ninguém ter escolhido.
- */
-export function resolveUpdaterFeatureChannel(
-  stored: string | null | undefined,
-  chosen: string | null | undefined,
-  running: UpdaterFeatureChannel
-): UpdaterFeatureChannel {
-  return chosen === "true" && String(stored ?? "").trim() ? normalizeUpdaterFeatureChannel(stored) : running;
+/** The free vocabulary only: there is one free edition, whatever the old setting says. */
+export function normalizeUpdaterFeatureChannel(_raw: string | null | undefined): UpdaterFeatureChannel {
+  return "standard";
 }
 
 /** localStorage key holding the version the person chose to skip on this pair of channels. */

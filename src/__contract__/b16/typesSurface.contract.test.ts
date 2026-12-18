@@ -95,7 +95,6 @@ describe("B16 — types.ts", () => {
   it("exporta exatamente estes valores", () => {
     expect(Object.keys(typesModule).sort()).toEqual(
       [
-        "ACCOUNT_NOT_SAVED_EVENT",
         "ACCOUNT_OVERRIDE_FIELDS",
         "ACCOUNT_SAVE_FAILURE_EVENT",
         "AGED_AFTER_DAYS",

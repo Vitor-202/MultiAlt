@@ -161,21 +161,18 @@ export interface ReconnectChoice {
   own: boolean | null;
   /** O padrão de todas as contas (`General.AutoReconnect`). */
   globalDefault: boolean;
-  /** O AutoRelaunch do Nexus liga por cima de tudo (`reconnect_enabled`). */
-  nexusForced: boolean;
-  /** Se a conta reconecta, somando os três. */
+  /** Se a conta reconecta: a escolha da conta, ou o padrão. */
   effective: boolean;
 }
 
 /** Mesma regra de `reconnect_enabled` (commands/reconnect.rs). */
 export function reconnectChoice(
   fields: Record<string, string> | undefined,
-  globalDefault: boolean,
-  nexusForced: boolean
+  globalDefault: boolean
 ): ReconnectChoice {
   const field = fields?.[AUTO_RECONNECT_FIELD];
   const own = field === "true" ? true : field === "false" ? false : null;
-  return { own, globalDefault, nexusForced, effective: nexusForced || (own ?? globalDefault) };
+  return { own, globalDefault, effective: own ?? globalDefault };
 }
 
 /** Os campos da conta com a escolha gravada (`null` apaga: volta ao padrão). */

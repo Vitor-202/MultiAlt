@@ -7,9 +7,9 @@
  * (`get_third_party_notices`, Settings › App › Open-source licenses), então segue em toda cópia: MSI, update,
  * portátil.
  *
- * - Rust: `cargo metadata` de cada edição publicada (padrão = `standard`, completa = `full`, PRO = `full,pro`), só
+ * - Rust: `cargo metadata` de cada edição publicada (a única = `standard`, PRO = `standard,pro`), só
  *   o que entra no binário: dependências normais, sem dev/build e sem proc-macro (que só rodam na compilação).
- *   O arquivo cobre a completa, que contém a padrão. O que só a PRO compila (o controle pelo celular, 05/12/2026)
+ *   O arquivo cobre a edição única. O que só a PRO compila (o controle pelo celular, 05/12/2026)
  *   vai num anexo privado (`src-tauri/notices/pro.md`) que só o exe PRO leva, junto do arquivo público.
  * - npm: o fecho das `dependencies` do package.json (o que o Vite empacota), mais o Tailwind (o CSS base dele vai
  *   no bundle) e o ajudante de carregamento do Vite.
@@ -78,9 +78,8 @@ export function editions(): { name: string; args: string[] }[] {
   const features = cargoFeatures();
   const list = [
     { name: "standard", args: ["--no-default-features", "--features", "standard"] },
-    { name: "full", args: ["--no-default-features", "--features", "full"] },
   ];
-  if (features.has("pro")) list.push({ name: "pro", args: ["--no-default-features", "--features", "full,pro"] });
+  if (features.has("pro")) list.push({ name: "pro", args: ["--no-default-features", "--features", "standard,pro"] });
   return list;
 }
 
@@ -307,7 +306,7 @@ export function generate(): Generated {
     const compiled = compiledForWindows(e.args);
     return { ...e, pkgs: pkgs.filter((p) => compiled.has(id(p))) };
   });
-  const full = sets.find((s) => s.name === "full")!;
+  const full = sets.find((s) => s.name === "standard")!; // a edição única (3.3.0)
   const fullIds = new Set(full.pkgs.map(id));
   for (const s of sets) {
     if (s.name === "pro") continue; // o que só a PRO compila vai no arquivo dela (PRO_NOTICES_FILE)
@@ -352,8 +351,6 @@ export function generate(): Generated {
   const line = (pkg: Pkg) => `- \`${pkg.name}\` ${pkg.version} — ${pkg.license}${pkg.repository ? ` — <${pkg.repository.replace(/^git\+/, "").replace(/\.git$/, "")}>` : ""} — text ${refsOf(pkg)}`;
 
   const mplPkgs = everything.filter((p) => /\bMPL-2\.0\b/.test(p.license));
-  const standardOnly = sets.find((s) => s.name === "standard")!;
-  const fullOnly = rust.filter((p) => !new Set(standardOnly.pkgs.map(id)).has(id(p)));
 
   const out: string[] = [];
   out.push(normalize(readFileSync(MANUAL_FILE, "utf8")));
@@ -366,7 +363,7 @@ export function generate(): Generated {
   out.push(mplPkgs.map((p) => `- \`${p.name}\` ${p.version}: <https://crates.io/crates/${p.name}/${p.version}>${p.repository ? ` (repository: <${p.repository.replace(/\.git$/, "")}>)` : ""}`).join("\n"));
   out.push(`## Rust crates (${rust.length})`);
   out.push(
-    `Compiled into the Windows app. The full edition includes all of them; the standard edition leaves out ${fullOnly.map((p) => `\`${p.name}\``).join(", ")}. ` +
+    "Compiled into the Windows app. " +
       "Where a crate offers a choice of licenses, MultiAlt uses it under any of them, and every license file the crate ships is reproduced below.",
   );
   out.push(rust.map(line).join("\n"));

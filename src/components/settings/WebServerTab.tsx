@@ -278,7 +278,7 @@ function WebServerOptions({ s, bare = false, plain = false }: { s: UseSettingsRe
 }
 
 /**
- * Settings › Advanced › Web Server desde 01/12/2026: o servidor ganhou página própria ao lado do Nexus, com o setup
+ * Settings › Advanced › Web Server desde 01/12/2026: o servidor ganhou página própria, com o setup
  * guiado. Aqui fica só o caminho até lá, para quem procura no lugar antigo.
  */
 export function WebServerMoved() {

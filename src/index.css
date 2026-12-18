@@ -5684,17 +5684,8 @@ button.sess-live:focus-visible {
   box-shadow: var(--depth-popover);
 }
 
-.iso-toast[data-tone="elevation"] {
-  --iso-tone: var(--status-launching);
-}
-
 .iso-toast[data-tone="done"] {
   --iso-tone: var(--status-ingame);
-}
-
-.iso-toast[data-tone="error"] {
-  --iso-tone: var(--status-invalid);
-  border-color: color-mix(in srgb, var(--status-invalid) 40%, transparent);
 }
 
 .iso-toast[data-tone="skipped"] {
@@ -5907,7 +5898,7 @@ button.sess-live:focus-visible {
 } /* fim do @layer components da página Settings */
 
 /* =====================================================================
- * Página Scripts e página Nexus (redesign, etapa 5).
+ * Página Scripts (redesign, etapa 5).
  *
  * Scripts: o modo (Python | JavaScript) num segmentado com a frase de cada
  * um. No modo JavaScript, a biblioteca de scripts à esquerda (o mesmo desenho
@@ -5915,11 +5906,8 @@ button.sess-live:focus-visible {
  * e ações no alto — Run é o único botão da marca da página —, as abas, a área
  * da aba e a barra de salvar embaixo. Peças em src/components/scripts/.
  *
- * Nexus: abas no segmentado, contas à esquerda, à direita a conta escolhida,
- * o comando, o script e a saída (que ocupa o resto da altura).
- *
- * Sem caixa dentro de caixa: fios separam as áreas; só o código, a saída e a
- * lista de comandos ficam num poço, porque são dado.
+ * Sem caixa dentro de caixa: fios separam as áreas; só o código e a saída
+ * ficam num poço, porque são dado.
  * ===================================================================== */
 
 @layer components {
@@ -7144,290 +7132,15 @@ button.sess-live:focus-visible {
   padding: 5px 0;
 }
 
-/* ---- Página Nexus ---- */
+/* ---- Abas e barra de liga/desliga ---- */
 
 .nx-tabs {
   padding: 10px 0;
 }
 
-/* O cartão de liga/desliga (ModeStatusBar) acima das abas do Nexus e do Web Server. */
+/* O cartão de liga/desliga (ModeStatusBar) acima das abas do Web Server. */
 .nx-bar {
   margin: 4px 0 10px;
-}
-
-.nx-autoexec-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 8px 0;
-  padding: 0;
-  list-style: none;
-}
-
-.nx-autoexec-list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.nx-autoexec-list code {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-}
-
-.nx-diagnosis ul {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 8px 0;
-  padding: 0;
-  list-style: none;
-}
-
-.nx-diagnosis li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.nx-diagnosis li strong {
-  min-width: 110px;
-}
-
-.nx-diagnosis li span {
-  flex: 1 1 240px;
-}
-
-.nx-diagnosis li[data-tone="ok"] span {
-  color: var(--status-ingame-ink);
-}
-
-.nx-diagnosis li[data-tone="bad"] span {
-  color: var(--status-invalid-ink);
-}
-
-.nx-autoexec-kept {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 8px 0;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.nx-autoexec-kept p {
-  margin: 0;
-}
-
-.nx-autoexec-kept[role="alert"] p {
-  color: var(--status-invalid-ink);
-}
-
-.nx-stale {
-  margin-top: 8px;
-}
-
-.nx-status {
-  place-items: center;
-  display: inline-flex;
-  gap: 8px;
-  height: 28px;
-  padding: 0 11px 0 10px;
-  border: 1px solid var(--hairline-strong);
-  border-radius: var(--round-pill);
-  background: color-mix(in srgb, var(--panel-fg) 4%, transparent);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.nx-status[data-on="true"] {
-  border-color: color-mix(in srgb, var(--status-ingame) 30%, transparent);
-  background: color-mix(in srgb, var(--status-ingame) 9%, transparent);
-  color: var(--status-ingame-ink);
-}
-
-.nx-control {
-  container: nexus / inline-size;
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-
-.nx-accounts {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  width: 268px;
-  min-height: 0;
-  border-inline-end: 1px solid var(--hairline);
-}
-
-@container nexus (max-width: 720px) {
-  .nx-accounts {
-    width: 220px;
-  }
-}
-
-@container nexus (min-width: 1180px) {
-  .nx-accounts {
-    width: 320px;
-  }
-}
-
-.nx-accounts-head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 10px;
-  height: 44px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.nx-accounts-title {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
-}
-
-.nx-count {
-  font-size: 12px;
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.nx-check {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  accent-color: var(--accent-color);
-  cursor: pointer;
-}
-
-/*
- * Área de toque da caixinha da linha (Nexus › Control): a altura toda da linha, o recuo da esquerda e o vão até o
- * ponto de status. Um clique que erra a caixinha por pouco não vira clique na linha, que deixaria só ela marcada.
- */
-.nx-check-hit {
-  flex: none;
-  display: flex;
-  align-items: center;
-  align-self: stretch;
-  margin: 0 -10px 0 -8px;
-  padding: 0 10px 0 8px;
-  cursor: pointer;
-}
-
-.nx-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 6px 8px;
-}
-
-.nx-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 8px;
-  border-radius: var(--round-control);
-  font-size: 13px;
-  color: var(--ink);
-  cursor: pointer;
-  user-select: none;
-  transition: background-color var(--motion-fast) ease;
-}
-
-/* A lista ganha o foco pelo clique (Ctrl+A marca todas); o anel fica para os controles de dentro. */
-.nx-list:focus {
-  outline: none;
-}
-
-.nx-row:hover {
-  background: color-mix(in srgb, var(--panel-fg) 5%, transparent);
-}
-
-.nx-row[data-selected="true"] {
-  background: color-mix(in srgb, var(--panel-fg) 9%, transparent);
-}
-
-.nx-row-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.nx-row-job {
-  flex: none;
-  max-width: 72px;
-  overflow: hidden;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--ink-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.nx-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 28px 12px;
-  font-size: 12.5px;
-  color: var(--ink-muted);
-  text-align: center;
-}
-
-.nx-empty p {
-  margin: 0;
-}
-
-/* Adicionar todas / remover marcadas, no cabeçalho da lista. */
-.nx-accounts-tools {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-inline-end: -6px;
-}
-
-/* Para quem vai o comando: as marcadas que estão online. */
-.nx-target {
-  margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--panel-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-textarea.nx-paste {
-  flex: 1;
-  min-width: 0;
-  height: auto;
-  min-height: 64px;
-  padding: 7px 10px;
-  line-height: 1.45;
-  resize: vertical;
 }
 
 .ui-setup-path:has(textarea) {
@@ -7469,226 +7182,6 @@ textarea.nx-paste {
   margin-bottom: 6px;
 }
 
-.nx-undo {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-top: 1px solid var(--hairline);
-  font-size: 12px;
-  color: var(--text-muted, inherit);
-}
-
-.nx-undo-button {
-  font-weight: 600;
-  color: var(--accent, inherit);
-  cursor: pointer;
-}
-
-.nx-undo-button:hover {
-  text-decoration: underline;
-}
-
-.nx-add {
-  display: flex;
-  flex: none;
-  gap: 6px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--hairline);
-}
-
-.nx-main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 16px 20px 18px;
-}
-
-.nx-section {
-  flex: none;
-}
-
-.nx-section + .nx-section {
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--hairline);
-}
-
-/* A saída ocupa o que sobra da altura (é o que se acompanha). */
-.nx-section-fill {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  min-height: 180px;
-}
-
-.nx-account-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-}
-
-.nx-account-name {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.nx-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 12px;
-  margin-top: 8px;
-}
-
-@container nexus (max-width: 640px) {
-  .nx-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.nx-field-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 18px;
-  margin-bottom: 5px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-muted);
-}
-
-.nx-mono {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-}
-
-.nx-command {
-  display: flex;
-  gap: 8px;
-}
-
-.nx-disclosure-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-}
-
-.nx-disclosure-button {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-  height: 28px;
-  margin-inline-start: -8px;
-  padding: 0 8px 0 6px;
-  border-radius: var(--round-control);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
-  transition:
-    background-color var(--motion-fast) ease,
-    color var(--motion-fast) ease;
-}
-
-.nx-disclosure-button:hover {
-  background: color-mix(in srgb, var(--panel-fg) 5%, transparent);
-  color: var(--ink);
-}
-
-.nx-disclosure-button:focus-visible {
-  outline: 0;
-  box-shadow: var(--focus-ring);
-}
-
-.nx-disclosure-button > svg {
-  transition: transform 180ms var(--motion-ease);
-}
-
-.nx-disclosure-button[aria-expanded="true"] > svg {
-  transform: rotate(90deg);
-}
-
-.nx-disclosure-actions {
-  margin-inline-start: auto;
-}
-
-.nx-disclosure-body {
-  margin-top: 6px;
-}
-
-.nx-section-fill > .nx-disclosure-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-}
-
-textarea.nx-script {
-  height: 112px;
-  resize: vertical;
-}
-
-.nx-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.nx-log {
-  flex: 1 0 120px;
-  min-height: 120px;
-  overflow-y: auto;
-  padding: 8px 12px;
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  background: var(--surface-well);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--ink);
-}
-
-.nx-log-line {
-  overflow-wrap: anywhere;
-}
-
-.nx-log-empty {
-  font-family: var(--font-sans);
-  font-size: 12.5px;
-  color: var(--ink-muted);
-}
-
-.nx-elements {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.nx-elements-break {
-  flex-basis: 100%;
-  height: 0;
-}
-
-.nx-element-label {
-  padding: 0 4px;
-  font-size: 12.5px;
-  color: var(--ink-muted);
-}
-
 .nx-pane {
   flex: 1;
   min-height: 0;
@@ -7699,41 +7192,7 @@ textarea.nx-script {
   padding: 4px 32px 40px;
 }
 
-.nx-help-text {
-  max-width: 72ch;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--ink-muted);
-}
-
-.nx-help-text + .nx-help-text {
-  margin-top: 6px;
-}
-
-.nx-commands {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  align-items: baseline;
-  gap: 8px 16px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.nx-commands > dd {
-  color: var(--ink-muted);
-}
-
-.nx-code {
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--panel-fg) 7%, transparent);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--ink);
-  white-space: nowrap;
-}
-
-/* ---- Setup em passos (SetupGuide: Nexus e Web server, 01/12/2026) ----
+/* ---- Setup em passos (SetupGuide: Web server, 01/12/2026) ----
    Os passos ficam no chão da página, sem caixa: uma régua de marcas à esquerda, ligadas por um fio, e o
    conteúdo à direita. O da vez tem a marca no acento; os prontos, o visto verde. */
 
@@ -8139,7 +7598,7 @@ textarea.nx-script {
   tab-size: 2;
 }
 
-/* ---- Settings › Versions: versão mantida e o atalho do executor (01/12/2026) ---- */
+/* ---- Settings › Versions: versão mantida (01/12/2026) ---- */
 
 .ver-folder {
   display: flex;
@@ -8157,19 +7616,6 @@ textarea.nx-script {
   color: var(--ink-control);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ver-executor {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 600px;
-}
-
-.ver-executor-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .ver-mono {
@@ -8190,128 +7636,7 @@ textarea.nx-script {
   color: var(--status-ingame-ink);
 }
 
-/* ---- Nexus › Control › Scripts: editor em abas (01/12/2026) ---- */
-
-.nx-scripts {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.nx-script-tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--hairline);
-  scrollbar-width: thin;
-}
-
-.nx-script-tab {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  max-width: 180px;
-  height: 30px;
-  margin-bottom: -1px;
-  padding: 0 10px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: var(--round-chip) var(--round-chip) 0 0;
-  background: none;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink-muted);
-  cursor: pointer;
-  transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease;
-}
-
-.nx-script-tab:hover {
-  background: color-mix(in srgb, var(--panel-fg) 5%, transparent);
-  color: var(--panel-fg);
-}
-
-.nx-script-tab[aria-selected="true"] {
-  border-bottom-color: var(--accent-color);
-  color: var(--panel-fg);
-}
-
-.nx-script-tab:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent-color) 85%, transparent);
-  outline-offset: -2px;
-}
-
-.nx-script-tab-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.nx-script-dirty {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--status-launching);
-}
-
-.nx-script-editor {
-  height: 220px;
-  overflow: hidden;
-  border: 1px solid var(--field-border, var(--hairline-strong));
-  border-radius: var(--round-control);
-  background: var(--surface-well);
-}
-
-.nx-script-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.nx-script-bar-spacer {
-  flex: 1;
-}
-
-.nx-script-accounts,
-.nx-auto-scripts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  padding: 8px 10px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--round-control);
-}
-
-.nx-script-account {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  color: var(--panel-fg);
-  cursor: pointer;
-}
-
-.nx-scripts-empty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12.5px;
-  color: var(--panel-muted);
-}
-
-.nx-scripts-empty p {
-  max-width: 60ch;
-  margin: 0;
-}
-
-} /* fim do @layer components das páginas Scripts e Nexus */
+} /* fim do @layer components da página Scripts */
 
 /* Troca de seção da página Settings: a seção nova entra pelo lado da ordem. */
 @keyframes settings-enter-right {
@@ -18994,8 +18319,7 @@ div.fr-card:focus-visible {
 [dir="rtl"] :is(.lucide-chevron-right, .lucide-chevrons-right).rotate-90,
 [dir="rtl"] .set-disclosure-button[aria-expanded="true"] .set-disclosure-chevron,
 [dir="rtl"] .set-details[open] > summary .set-disclosure-chevron,
-[dir="rtl"] .prv-toggle[aria-expanded="true"] .prv-chevron,
-[dir="rtl"] .nx-disclosure-button[aria-expanded="true"] > svg {
+[dir="rtl"] .prv-toggle[aria-expanded="true"] .prv-chevron {
   rotate: -90deg;
   transform: none;
 }
