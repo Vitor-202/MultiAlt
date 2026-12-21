@@ -74,7 +74,8 @@ async fn the_csrf_token_comes_from_the_ticket_endpoint_header() {
     Mock::given(method("POST"))
         .and(path(mock_path("auth", "/v1/authentication-ticket/")))
         .and(header("cookie", cookie_of("b01-csrf")))
-        .and(header("RBXAuthenticationNegotiation", "1"))
+        // 20/12/2026: o cabeçalho legado `RBXAuthenticationNegotiation` não sai mais.
+        .and(|req: &wiremock::Request| !req.headers.contains_key("rbxauthenticationnegotiation"))
         .respond_with(ResponseTemplate::new(403).insert_header("x-csrf-token", "b01-token"))
         .mount(server)
         .await;
@@ -89,7 +90,8 @@ async fn the_ticket_request_carries_csrf_negotiation_and_the_site_referer() {
         .and(path(mock_path("auth", "/v1/authentication-ticket/")))
         .and(header("cookie", cookie_of("b01-ticket")))
         .and(header("x-csrf-token", "csrf-b01-ticket"))
-        .and(header("RBXAuthenticationNegotiation", "1"))
+        // 20/12/2026: o cabeçalho legado `RBXAuthenticationNegotiation` não sai mais.
+        .and(|req: &wiremock::Request| !req.headers.contains_key("rbxauthenticationnegotiation"))
         // 06/12/2026: o Referer é a página inicial do site, não mais o Blox Fruits fixo.
         .and(header("referer", format!("{}/", crate::api::endpoints::host("www")).as_str()))
         .respond_with(ResponseTemplate::new(200).insert_header("rbx-authentication-ticket", "B01-TICKET"))

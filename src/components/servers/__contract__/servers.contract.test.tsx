@@ -187,13 +187,13 @@ describe("private server grouping", () => {
 });
 
 describe("servers by scan (ServersTab)", () => {
-  async function renderTab(placeId = String(PLACE)) {
+  async function renderTab(placeId = String(PLACE), expectScan = true) {
     const st = store();
     const before = calls("start_server_scan").length;
     const view = render(
       <ServersTab userIds={[1001, 1002]} placeId={placeId} setPlaceId={setPlaceId} launchAll={launchAll} onLaunchStarted={vi.fn()} />
     );
-    if (Number(placeId) > 0) await waitFor(() => expect(calls("start_server_scan")).toHaveLength(before + 1));
+    if (expectScan && Number(placeId) > 0) await waitFor(() => expect(calls("start_server_scan")).toHaveLength(before + 1));
     await waitFor(() => expect(listenMock.mock.calls.some((c) => c[0] === "server-scan")).toBe(true));
     return { st, ...view };
   }
@@ -265,14 +265,20 @@ describe("servers by scan (ServersTab)", () => {
     ).toBeInTheDocument();
   });
 
-  it("comes back with the last finished scan and refreshes it behind the list", async () => {
+  // 21/12/2026 (pedir o mínimo à Roblox): a volta não varre sozinha; só o
+  // Refresh varre, por trás da lista guardada.
+  it("comes back with the last finished scan and refreshes it behind the list only on Refresh", async () => {
     const first = await renderTab();
     act(() => scan(1, [row("kept", 7)]));
     await screen.findByText("kept");
     first.unmount();
-    await renderTab();
+    const before = calls("start_server_scan").length;
+    await renderTab(String(PLACE), false);
     expect(screen.getByText("kept")).toBeInTheDocument();
-    expect(screen.getByTestId("servers-updating")).toBeInTheDocument();
+    expect(screen.queryByTestId("servers-updating")).toBeNull();
+    expect(calls("start_server_scan")).toHaveLength(before);
+    fireEvent.click(screen.getByRole("button", { name: /Refresh/i }));
+    expect(await screen.findByTestId("servers-updating")).toBeInTheDocument();
     act(() => scan(5, [row("partial", 1)], false));
     expect(screen.getByText("kept")).toBeInTheDocument();
     act(() => scan(5, [row("fresh", 7)], true));

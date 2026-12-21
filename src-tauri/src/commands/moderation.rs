@@ -4,7 +4,8 @@
 //
 // Regras:
 // - **Leitura sem refresh** (`read_without_refresh`): consultar nunca desloga.
-// - Resultado guardado por conta durante `MODERATION_TTL`, só em memória.
+// - Resultado guardado por conta, só em memória: 6 h (`MODERATION_TTL`) para o que não
+//   bloqueia o launch e 10 min (`BLOCKING_MODERATION_TTL`) para o que bloqueia.
 // - 429 / rede = "tente depois": nunca marca a conta como banida.
 // - Qualquer moderação lida (banida, encerrada, advertida, travada) → a conta
 //   vai para o grupo `moderadas` (`moves_to_moderated_group`). Só a banida (ban
@@ -13,9 +14,19 @@
 use api::roblox::AccountStanding;
 use api::roblox::{ModerationFailure, ModerationState, ModerationStatus};
 
-/// Quanto tempo um resultado vale. Curto: um ban de 1 dia acaba, e a pessoa
-/// pode ter reativado a conta no site.
-const MODERATION_TTL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+/// Quanto tempo uma moderação lida vale (3.3.1: 6 h por conta, eram 10 min: o
+/// launch não a relê a cada Jogar). Uma falha do ticket a esquece na hora
+/// (`mark_account_session_dead`), e o "conferir contas" lê de novo quando a
+/// pessoa pede.
+const MODERATION_TTL: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
+
+/// Quanto vale uma leitura que **bloqueia** o launch (conta encerrada, ban sem data ou com ban
+/// valendo): 10 min, não 6 h. Regra nº 1 (reauditoria de 22/12/2026): uma conta liberada nesse
+/// intervalo não pode ficar horas sem jogar por causa de um cache.
+const BLOCKING_MODERATION_TTL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// Quanto tempo vale a posição da conta (`AccountStanding`).
+const STANDING_TTL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 /// Teto da consulta feita **antes do launch**: ela está no caminho de abrir o
 /// jogo, e um endpoint lento não pode segurar a fila (sem resposta = não pula).
@@ -27,7 +38,8 @@ static MODERATION_CACHE: LazyLock<Mutex<HashMap<i64, (std::time::Instant, Modera
 fn cached_moderation(user_id: i64, now: std::time::Instant) -> Option<ModerationStatus> {
     let cache = MODERATION_CACHE.lock().ok()?;
     let (at, status) = cache.get(&user_id)?;
-    (now.saturating_duration_since(*at) < MODERATION_TTL).then(|| status.clone())
+    let ttl = if ban_is_active(status, chrono::Utc::now()) { BLOCKING_MODERATION_TTL } else { MODERATION_TTL };
+    (now.saturating_duration_since(*at) < ttl).then(|| status.clone())
 }
 
 fn remember_moderation(user_id: i64, status: &ModerationStatus, now: std::time::Instant) {
@@ -194,7 +206,7 @@ static STANDING_CACHE: LazyLock<Mutex<HashMap<i64, (std::time::Instant, AccountS
 fn cached_standing(user_id: i64, now: std::time::Instant) -> Option<AccountStanding> {
     let cache = STANDING_CACHE.lock().ok()?;
     let (at, standing) = cache.get(&user_id)?;
-    (now.saturating_duration_since(*at) < MODERATION_TTL).then(|| standing.clone())
+    (now.saturating_duration_since(*at) < STANDING_TTL).then(|| standing.clone())
 }
 
 fn remember_standing(user_id: i64, standing: &AccountStanding, now: std::time::Instant) {
@@ -406,6 +418,58 @@ mod moderation_command_tests {
         assert!(msg.len() < 300, "{}", msg.len());
     }
 
+    /// 3.3.1: a moderação lida antes do launch vale 6 h por conta (o launch não a
+    /// relê a cada Jogar); a posição da conta (`standing`) segue com os 10 min de antes.
+    #[test]
+    fn the_prelaunch_moderation_read_lasts_six_hours_and_the_standing_ten_minutes() {
+        let six_hours = std::time::Duration::from_secs(6 * 3600);
+        assert_eq!(MODERATION_TTL, six_hours);
+        let t0 = std::time::Instant::now();
+        let s = status(ModerationState::Warned, None, None);
+        remember_moderation(-7011, &s, t0);
+        assert_eq!(cached_moderation(-7011, t0 + six_hours - std::time::Duration::from_secs(1)), Some(s));
+        assert_eq!(cached_moderation(-7011, t0 + six_hours), None);
+        forget_moderation(-7011);
+        assert_eq!(STANDING_TTL, std::time::Duration::from_secs(10 * 60));
+    }
+
+    /// Regra nº 1 (reauditoria de 22/12/2026): a leitura que **bloqueia** o launch (conta encerrada ou
+    /// banida sem data ou com ban valendo) só vale 10 min; uma conta liberada nesse intervalo
+    /// não pode ficar até 6 h sem jogar. O que não bloqueia continua valendo 6 h.
+    #[test]
+    fn a_read_that_blocks_the_launch_lasts_ten_minutes_and_the_rest_six_hours() {
+        let ten_minutes = std::time::Duration::from_secs(10 * 60);
+        let six_hours = std::time::Duration::from_secs(6 * 3600);
+        let second = std::time::Duration::from_secs(1);
+        let future = (chrono::Utc::now() + chrono::Duration::days(3)).to_rfc3339();
+        let past = (chrono::Utc::now() - chrono::Duration::days(3)).to_rfc3339();
+        let t0 = std::time::Instant::now();
+        let blocking = [
+            (-7021, status(ModerationState::Terminated, None, None)),
+            (-7022, status(ModerationState::Banned, None, None)),
+            (-7023, status(ModerationState::Banned, Some(&future), None)),
+        ];
+        for (id, s) in &blocking {
+            remember_moderation(*id, s, t0);
+            assert_eq!(cached_moderation(*id, t0 + ten_minutes - second).as_ref(), Some(s), "{id}: still cached at 9:59");
+            assert_eq!(cached_moderation(*id, t0 + ten_minutes), None, "{id}: read again after 10 min");
+            forget_moderation(*id);
+        }
+        let quiet = [
+            (-7031, status(ModerationState::Warned, None, None)),
+            (-7032, status(ModerationState::Locked, None, None)),
+            (-7033, status(ModerationState::Clean, None, None)),
+            (-7034, status(ModerationState::Banned, Some(&past), None)),
+        ];
+        for (id, s) in &quiet {
+            remember_moderation(*id, s, t0);
+            assert_eq!(cached_moderation(*id, t0 + six_hours - second).as_ref(), Some(s), "{id}: still cached at 5:59:59");
+            assert_eq!(cached_moderation(*id, t0 + six_hours), None, "{id}");
+            forget_moderation(*id);
+        }
+        assert_eq!(BLOCKING_MODERATION_TTL, ten_minutes);
+    }
+
     #[test]
     fn the_cache_expires_after_the_ttl() {
         let t0 = std::time::Instant::now();
@@ -452,7 +516,7 @@ mod moderation_command_tests {
         let standing = fetch_standing(&store, None, 7301, api::http_client::client()).await.unwrap();
         assert_eq!(standing.status, "all_good");
         assert_eq!(cached_standing(7301, std::time::Instant::now()), Some(standing));
-        assert_eq!(cached_standing(7301, std::time::Instant::now() + MODERATION_TTL), None);
+        assert_eq!(cached_standing(7301, std::time::Instant::now() + STANDING_TTL), None);
         let signouts = server
             .received_requests()
             .await

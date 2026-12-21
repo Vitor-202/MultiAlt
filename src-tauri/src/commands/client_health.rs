@@ -355,7 +355,10 @@ fn disconnect_reason_text(line: &str) -> Option<u32> {
         .find_map(|marker| text_after(&lower, marker))?;
     if reason.contains("lost connection") || reason.contains("internet connection") {
         Some(277)
-    } else if reason.contains("different device") {
+    } else if reason.contains("different device") || reason.contains("another device") {
+        // As duas redações do 273 (entrou em outro lugar): "Same account launched
+        // experience from different device" e "you have joined a game from another
+        // device". Esta última caía no 256 e a reconexão relançava em loop (20/12/2026).
         Some(273)
     } else if reason.contains("shut down") || reason.contains("shutdown") {
         Some(274)
@@ -2821,6 +2824,24 @@ mod client_log_classifier_tests {
                 reason: DropReason::Other
             })
         );
+    }
+
+    // 20/12/2026: o texto do Roblox para o código 273 (entrou em outro lugar)
+    // vem em duas redações. A de "another device" caía no 256 → `Other`, a
+    // reconexão relançava, o Roblox derrubava de novo, em loop.
+    #[test]
+    fn joining_from_another_device_is_a_273_that_stops_the_reconnect() {
+        let elsewhere = Some(ClientLogEvent::Disconnected {
+            code: 273,
+            reason: DropReason::JoinedElsewhere,
+        });
+        for text in [
+            "[FLog::Network] Client has been disconnected with reason: You were disconnected because you have joined a game from another device",
+            "Warning [FLog::Network] Lost connection with reason : You have joined a game from another device. Reconnect if you prefer to use this device.",
+            "[FLog::Network] Client has been disconnected with reason: Same account launched experience from different device. Reconnect if you prefer to use this device.",
+        ] {
+            assert_eq!(classify_log_line(&line(text)), elsewhere, "{text}");
+        }
     }
 
     #[test]

@@ -171,31 +171,31 @@ describe("Choose Game › Webview", () => {
     expect(await screen.findByDisplayValue("www.roblox.com/home")).toBeInTheDocument();
   });
 
-  it("turns preloading off and on from the options menu", async () => {
+  it("leaves preloading off by default and turns it on from the options menu", async () => {
     const store = await openWebviewTab();
     await userEvent.click(screen.getByRole("button", { name: "Webview options" }));
     const toggle = await screen.findByTestId("webview-preload-toggle");
-    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(toggle).toHaveAttribute("aria-checked", "false");
     expect(toggle).toHaveTextContent("Preload when Choose Game opens");
     await userEvent.click(toggle);
-    expect(calls("update_setting")).toEqual([{ section: "Webview", key: "Preload", value: "false" }]);
+    expect(calls("update_setting")).toEqual([{ section: "Webview", key: "Preload", value: "true" }]);
     await waitFor(() => expect(store.reloadSettings).toHaveBeenCalled());
     expect(screen.queryByTestId("webview-preload-toggle")).toBeNull();
   });
 
-  it("shows preloading as off when the setting says so", async () => {
+  it("shows preloading as on only when the setting says true", async () => {
     setStore({
       accounts: [ALPHA],
       selectedIds: new Set([1001]),
       selectedAccounts: [ALPHA],
-      settings: { ...defaultSettings(), Webview: { Preload: "false" } },
+      settings: { ...defaultSettings(), Webview: { Preload: "true" } },
     });
     render(<ChooseGameScreen />);
     await userEvent.click(screen.getByRole("button", { name: /^Webview$/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Webview options" }));
-    expect(await screen.findByTestId("webview-preload-toggle")).toHaveAttribute("aria-checked", "false");
+    expect(await screen.findByTestId("webview-preload-toggle")).toHaveAttribute("aria-checked", "true");
     await userEvent.click(screen.getByTestId("webview-preload-toggle"));
-    expect(calls("update_setting")).toEqual([{ section: "Webview", key: "Preload", value: "true" }]);
+    expect(calls("update_setting")).toEqual([{ section: "Webview", key: "Preload", value: "false" }]);
   });
 
   it("launches Play through MultiAlt for the webview's account only", async () => {

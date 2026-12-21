@@ -676,12 +676,14 @@ mod roblox_web {
 
     // ── Pré-carregar e presença ──────────────────────────────────────────────
 
-    /// `Webview.Preload` no INI (seção da aba). Sem a chave = ligado.
+    /// `Webview.Preload` no INI (seção da aba). Só `true` liga; sem a chave =
+    /// desligado (21/12/2026: cada troca de conta subia uma sessão web inteira
+    /// com o cookie; agora o site só carrega quando a aba abre).
     pub(crate) const SETTINGS_SECTION: &str = "Webview";
     pub(crate) const PRELOAD_KEY: &str = "Preload";
 
     pub(crate) fn preload_enabled(value: Option<&str>) -> bool {
-        !value.is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
+        value.is_some_and(|v| v.trim().eq_ignore_ascii_case("true"))
     }
 
     fn preload_setting(app: &AppHandle) -> bool {
@@ -1507,7 +1509,7 @@ mod roblox_web {
 
     /// A Choose Game abriu (ou a primeira conta mudou): carrega o roblox.com
     /// da conta **escondido**, para a aba aparecer na hora. Com o
-    /// "Pré-carregar" desligado (`Webview.Preload=false`), só sobe o vigia,
+    /// "Pré-carregar" desligado (o padrão; só `Webview.Preload=true` liga), só sobe o vigia,
     /// como antes. Não mexe na sessão enquanto a aba está aberta (ela é a
     /// dona). `async`: cria janela (`commands_that_create_a_window_are_async`).
     #[tauri::command]
@@ -2696,12 +2698,16 @@ mod roblox_web {
         }
 
         #[test]
-        fn preloading_is_on_unless_the_setting_says_false() {
-            assert!(preload_enabled(None));
-            assert!(preload_enabled(Some("true")));
-            assert!(preload_enabled(Some("")));
+        fn preloading_is_off_unless_the_setting_says_true() {
+            // Desde 21/12/2026 o padrão é desligado: cada troca de conta subia
+            // uma sessão web inteira com o cookie, sem o usuário abrir o site.
+            assert!(!preload_enabled(None));
+            assert!(!preload_enabled(Some("")));
             assert!(!preload_enabled(Some("false")));
             assert!(!preload_enabled(Some(" FALSE ")));
+            assert!(!preload_enabled(Some("yes")));
+            assert!(preload_enabled(Some("true")));
+            assert!(preload_enabled(Some(" TRUE ")));
             assert_eq!(SETTINGS_SECTION, "Webview");
             assert_eq!(PRELOAD_KEY, "Preload");
         }

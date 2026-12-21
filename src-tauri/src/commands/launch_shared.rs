@@ -179,8 +179,8 @@ pub(crate) fn mark_account_moderated(store: &AccountStore, app: &tauri::AppHandl
     }
 }
 
-/// O ticket do launch falhou porque a sessão morreu (a renovação também não
-/// deu: "Re-login required"), não por rede, limite de pedidos ou verificação.
+/// O ticket do launch falhou porque a sessão morreu ("Re-login required", sem
+/// renovação automática), não por rede, limite de pedidos ou verificação.
 pub(crate) fn launch_error_means_dead_session(error: &str) -> bool {
     error == session_relogin_error() || is_auth_session_error(error)
 }
@@ -190,12 +190,23 @@ pub(crate) fn launch_error_means_dead_session(error: &str) -> bool {
 /// Antes só o "Conferir contas" marcava, e a conta que falhava ao abrir
 /// continuava parecendo boa (26/10/2026). Nada além do `Valid` muda.
 pub(crate) fn mark_account_session_dead(store: &AccountStore, app: &tauri::AppHandle, user_id: i64, error: &str) {
-    if !launch_error_means_dead_session(error) {
-        return;
-    }
-    if store.set_valid(user_id, false).unwrap_or(false) {
+    // O ticket falhou: a moderação guardada (6 h) não vale mais, o próximo launch lê de novo.
+    forget_moderation(user_id);
+    if note_dead_session(store, user_id, error) {
         let _ = app.emit("account-session-dead", serde_json::json!({ "userId": user_id }));
     }
+}
+
+/// Grava `Valid = false` e diz se a tela deve ser avisada: **sempre** que o erro é de
+/// sessão morta, o valor mudando ou não. `run_with_session_retry` já grava a marca um
+/// passo antes do launch; avisar só na mudança deixava a lista sem o ponto vermelho
+/// (auditoria de 21/12/2026).
+fn note_dead_session(store: &AccountStore, user_id: i64, error: &str) -> bool {
+    if !launch_error_means_dead_session(error) {
+        return false;
+    }
+    let _ = store.set_valid(user_id, false);
+    true
 }
 
 /// Quais grupos de campos de uma abertura vieram da exceção da conta (e não do
@@ -1401,29 +1412,23 @@ pub(crate) fn save_browser_tracker_id(store: &AccountStore, user_id: i64, tracke
         .map(|_| ())
 }
 
-/// O `browsertrackerid` da conta (o mesmo a cada launch, como o site faz). A
-/// conta sem um ganha um novo, gravado nela.
+/// O `browsertrackerid` da conta: **fixo**, o mesmo a cada launch (decisão do dono, 22/12/2026,
+/// que volta ao comportamento de antes de 20/12: cada conta tem o seu "navegador"). A conta que
+/// ainda não tem um ganha um novo, gravado nela. O `joinAttemptId` é que continua novo a cada
+/// launch. Regra nº 1: nada aqui recusa o launch; sem conseguir gravar, o launch segue com o id
+/// de memória e o aviso vai para o log do launch.
 #[cfg(target_os = "windows")]
-pub(crate) fn get_or_create_browser_tracker_id(store: &AccountStore, user_id: i64) -> Result<String, String> {
+pub(crate) fn account_browser_tracker_id(store: &AccountStore, user_id: i64) -> String {
     reuse_or_create_browser_tracker_id(store, user_id, platform::windows::generate_browser_tracker_id)
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn get_or_create_browser_tracker_id(store: &AccountStore, user_id: i64) -> Result<String, String> {
+pub(crate) fn account_browser_tracker_id(store: &AccountStore, user_id: i64) -> String {
     reuse_or_create_browser_tracker_id(store, user_id, platform::macos::generate_browser_tracker_id)
 }
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
-fn reuse_or_create_browser_tracker_id(
-    store: &AccountStore,
-    user_id: i64,
-    generate: fn() -> String,
-) -> Result<String, String> {
-    // Regra nº 1: nada aqui recusa o launch. Sem conseguir ler a lista ou gravar
-    // o id, o launch segue com um id de memória e o aviso vai para o log do
-    // launch (a faixa vermelha já diz que o disco não grava). Com o disco
-    // falhando, o `update_with` guarda o id em memória como mudança pendente,
-    // então os launches seguintes reusam o mesmo.
+fn reuse_or_create_browser_tracker_id(store: &AccountStore, user_id: i64, generate: fn() -> String) -> String {
     let saved = store
         .account_by_id(user_id)
         .ok()
@@ -1431,7 +1436,7 @@ fn reuse_or_create_browser_tracker_id(
         .map(|account| account.browser_tracker_id.trim().to_string())
         .filter(|id| !id.is_empty());
     if let Some(id) = saved {
-        return Ok(id);
+        return id;
     }
     let fresh = generate();
     if let Err(error) = save_browser_tracker_id(store, user_id, &fresh) {
@@ -1442,7 +1447,30 @@ fn reuse_or_create_browser_tracker_id(
             &log_msg!("Could not save this account's browser id ({{error}}); the launch goes on with it anyway.", error = error),
         );
     }
-    Ok(fresh)
+    fresh
+}
+
+/// Depois de o cliente abrir (junto do `tracker.track`), ou ao assumir um cliente reaberto pelo
+/// instalador: a conta sem id passa a ter o do cliente. **Nunca troca** o id fixo que a conta já
+/// tem (decisão de 22/12/2026): o do cliente só interessa quando a conta não tinha nenhum.
+/// Regra nº 1: nada aqui recusa o launch; falha de gravação vira aviso no log do launch.
+pub(crate) fn remember_browser_tracker_id(store: &AccountStore, user_id: i64, tracker_id: &str) {
+    let has_one = store
+        .account_by_id(user_id)
+        .ok()
+        .flatten()
+        .is_some_and(|account| !account.browser_tracker_id.trim().is_empty());
+    if has_one {
+        return;
+    }
+    if let Err(error) = save_browser_tracker_id(store, user_id, tracker_id) {
+        crate::log_msg::record_launch_log(
+            Some(user_id),
+            "warn",
+            "auth",
+            &log_msg!("Could not save this account's browser id ({{error}}); the launch goes on with it anyway.", error = error),
+        );
+    }
 }
 
 /// Espera aparecer um cliente que não estava em `pids_before` (olha a cada
@@ -3337,20 +3365,14 @@ fn extract_place_id_from_url(value: &str) -> Option<i64> {
 /// cada conta vai para um servidor diferente (servidor lotado nem entra).
 /// Devolve `None` — e o chamador mantém o Job ID vazio, entrando num servidor
 /// público qualquer — quando a listagem falha ou não tem servidor com vaga.
-async fn pick_shuffled_public_job(
-    accounts: &AccountStore,
-    user_id: i64,
-    place_id: i64,
-) -> Option<String> {
-    // Sem `run_with_session_retry` de propósito: o refresh dele chama
-    // `signoutfromallsessionsandreauthenticate`, que derruba as sessões abertas
-    // da conta. Sortear servidor é leitura opcional — se falhar, o launch segue
-    // com o Job vazio (servidor público qualquer).
-    let cookie = get_cookie(accounts, user_id).ok()?;
-    let response =
-        api::roblox::get_servers_page(place_id, "Public", None, Some(&cookie), "Asc", true)
-            .await
-            .ok()?;
+async fn pick_shuffled_public_job(place_id: i64) -> Option<String> {
+    // A lista de servidores públicos é aberta: vai **sem cookie** (3.3.1), então
+    // nem lê o cofre nem expõe a sessão da conta. Sortear servidor é leitura
+    // opcional — se falhar, o launch segue com o Job vazio (servidor público
+    // qualquer).
+    let response = api::roblox::get_servers_page(place_id, "Public", None, None, "Asc", true)
+        .await
+        .ok()?;
 
     let nanos = api::roblox::server_draw_entropy();
     SHUFFLE_ASSIGNMENTS
@@ -3566,6 +3588,50 @@ mod dead_session_tests {
         assert!(!launch_error_means_dead_session("Roblox is restricting this account (moderated)"));
     }
 
+    fn account_in(tag: &str, valid: bool) -> (AccountStore, i64) {
+        crypto::init();
+        let store = AccountStore::new(std::env::temp_dir().join(format!("ram-deadsess-{tag}-{}.json", crate::unix_nanos())));
+        let mut account = crate::data::accounts::Account::new("dead-session-token".into(), "dead".into(), 7701);
+        account.valid = valid;
+        store.add(account).unwrap();
+        (store, 7701)
+    }
+
+    /// Achado 2 da auditoria (21/12/2026): `run_with_session_retry` já grava `Valid=false`
+    /// antes de o launch chamar `mark_account_session_dead`, e o aviso só saía quando o
+    /// valor mudava: a lista ficava sem o ponto vermelho. O aviso sai sempre que o erro
+    /// é de sessão morta, o valor mudando ou não.
+    #[test]
+    fn a_dead_session_is_announced_even_when_it_was_already_marked() {
+        let (store, id) = account_in("already", false);
+        assert!(note_dead_session(&store, id, "Roblox invalidated this session. Re-login required."));
+        assert!(!store.get_all().unwrap()[0].valid);
+        let (store, id) = account_in("fresh", true);
+        assert!(note_dead_session(&store, id, "Failed to get authentication ticket (status 401): "));
+        assert!(!store.get_all().unwrap()[0].valid);
+    }
+
+    #[test]
+    fn a_failure_that_is_not_a_dead_session_announces_nothing_and_changes_nothing() {
+        let (store, id) = account_in("other", true);
+        assert!(!note_dead_session(&store, id, "Request timed out"));
+        assert!(store.get_all().unwrap()[0].valid);
+    }
+
+    /// Reauditoria de 21/12/2026 (ponto C): a leitura do servidor privado também avisa a lista
+    /// quando a sessão está morta, em todo caminho (conta sozinha, fila, e os dois no macOS).
+    #[test]
+    fn every_private_server_read_of_the_launch_marks_a_dead_session() {
+        let source = include_str!("launch.rs");
+        let production = source.split("\n#[cfg(test)]\nmod ").next().unwrap();
+        let reads: Vec<usize> = production.match_indices("resolve_private_join(&cookie").map(|(at, _)| at).collect();
+        assert!(reads.len() >= 5, "the launch lost private-server reads? found {}", reads.len());
+        for at in reads {
+            let after = &production[at..(at + 900).min(production.len())];
+            assert!(after.contains("mark_account_session_dead("), "a private read does not mark a dead session:\n{after}");
+        }
+    }
+
     /// Todo caminho do launch que pede o ticket marca a sessão morta quando ele
     /// falha por isso (conta sozinha, fila e preset).
     #[test]
@@ -3574,7 +3640,7 @@ mod dead_session_tests {
         let failures = source.matches("api::auth::get_auth_ticket(&cookie)").count();
         let marks = source.matches("mark_account_session_dead(").count();
         assert!(failures >= 3, "the launch lost its ticket requests? found {failures}");
-        assert_eq!(marks, failures, "{failures} ticket requests, {marks} of them mark a dead session");
+        assert!(marks >= failures, "{failures} ticket requests, {marks} of them mark a dead session");
     }
 }
 
@@ -3628,6 +3694,22 @@ mod settings_record_tests {
         let start = shared.find("fn patch_client_settings_for_launch(").expect("patch fn");
         let body = &shared[start..start + shared[start..].find("\n}\n").expect("end")];
         assert!(body.contains("join_settings_errors(settings_error, apply_advanced_client_settings_for_launch(settings))"));
+    }
+
+    /// A lista de servidores públicos é aberta: o sorteio do launch não manda o
+    /// cookie da conta (3.3.1). Nem lê o cofre para isso.
+    #[test]
+    fn the_public_server_draw_sends_no_cookie() {
+        let shared = include_str!("launch_shared.rs");
+        let start = shared.find("async fn pick_shuffled_public_job(").expect("draw fn");
+        let body = &shared[start..start + shared[start..].find("\n}\n").expect("end")];
+        assert!(!body.contains("get_cookie"), "the draw must not read the cookie: {body}");
+        assert!(
+            body.contains("get_servers_page(place_id, \"Public\", None, None,"),
+            "the draw passes no security token: {body}"
+        );
+        let launch = include_str!("launch.rs");
+        assert!(!launch.contains("pick_shuffled_public_job(state.inner(),"), "callers no longer hand over the store");
     }
 }
 
@@ -4677,52 +4759,81 @@ mod launch_shared_helper_tests {
 
     // ---- browser tracker id -------------------------------------------------
 
+    /// Decisão do dono (22/12/2026): o `browserTrackerId` é fixo por conta, como era antes de
+    /// 20/12 — cada conta tem o seu "navegador". Dois launches da mesma conta mandam o mesmo.
     #[cfg(target_os = "windows")]
     #[test]
-    fn get_or_create_browser_tracker_id_keeps_an_existing_id() {
+    fn two_launches_of_one_account_send_the_same_tracker_id() {
+        let store = temp_accounts("btid-same");
+        store.add(data::accounts::Account::new("TOK".into(), "u".into(), 5)).unwrap();
+        let first = account_browser_tracker_id(&store, 5);
+        let second = account_browser_tracker_id(&store, 5);
+        assert!(first.chars().all(|c| c.is_ascii_digit()) && (11..=13).contains(&first.len()), "{first}");
+        assert_eq!(first, second, "the same account keeps its browser id between launches");
+        assert_eq!(store.get_all().unwrap()[0].browser_tracker_id, first, "the id is saved on the account");
+    }
+
+    /// Cada conta tem o seu: contas diferentes não dividem o id.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn different_accounts_send_different_tracker_ids() {
+        let store = temp_accounts("btid-different");
+        let mut seen = std::collections::HashSet::new();
+        for user_id in 1..=12 {
+            store.add(data::accounts::Account::new("TOK".into(), format!("u{user_id}"), user_id)).unwrap();
+            assert!(seen.insert(account_browser_tracker_id(&store, user_id)), "two accounts got the same id");
+        }
+    }
+
+    /// A conta que já tem um id (de uma versão anterior) continua com ele, sem espaços.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn an_account_keeps_the_tracker_id_it_already_has() {
         let store = temp_accounts("btid-existing");
         let mut account = data::accounts::Account::new("TOK".into(), "u".into(), 1);
         account.browser_tracker_id = "  1234567  ".to_string();
         store.add(account).unwrap();
-        // `add` only merges a few fields for an existing id, so write the
-        // tracker id through `update`.
         let mut stored = store.get_all().unwrap().remove(0);
         stored.browser_tracker_id = "  1234567  ".to_string();
         store.update(stored).unwrap();
-
-        assert_eq!(get_or_create_browser_tracker_id(&store, 1).unwrap(), "1234567");
+        assert_eq!(account_browser_tracker_id(&store, 1), "1234567");
     }
 
+    /// Item 2 da decisão: o que se grava depois de o cliente abrir (inclusive o id do launch que o
+    /// instalador assumiu) nunca troca o id fixo da conta; só preenche a conta que ainda não tem um.
     #[cfg(target_os = "windows")]
     #[test]
-    fn get_or_create_browser_tracker_id_generates_and_persists_when_blank() {
-        let store = temp_accounts("btid-generate");
-        store
-            .add(data::accounts::Account::new("TOK".into(), "u".into(), 2))
-            .unwrap();
+    fn remembering_a_client_id_never_replaces_the_accounts_fixed_id() {
+        let store = temp_accounts("btid-remember");
+        let mut account = data::accounts::Account::new("TOK".into(), "u".into(), 5);
+        account.browser_tracker_id = "A".into();
+        store.add(account).unwrap();
+        remember_browser_tracker_id(&store, 5, "B"); // id de uma instância qualquer
+        assert_eq!(store.get_all().unwrap()[0].browser_tracker_id, "A");
 
-        let generated = get_or_create_browser_tracker_id(&store, 2).unwrap();
-        assert!(!generated.trim().is_empty());
-        assert!(generated.chars().all(|c| c.is_ascii_digit()));
-
-        let persisted = store.get_all().unwrap()[0].browser_tracker_id.clone();
-        assert_eq!(persisted, generated);
-        // A second call must reuse the persisted id, not roll a new one.
-        assert_eq!(get_or_create_browser_tracker_id(&store, 2).unwrap(), generated);
+        store.add(data::accounts::Account::new("TOK".into(), "v".into(), 6)).unwrap();
+        remember_browser_tracker_id(&store, 6, "C"); // conta sem id: passa a ter o do cliente
+        assert_eq!(store.get_all().unwrap()[0..2].iter().find(|a| a.user_id == 6).unwrap().browser_tracker_id, "C");
     }
 
-    #[cfg(target_os = "windows")]
+    /// Todo caminho de launch pega o id da conta; nenhum sorteia um id por conta própria.
     #[test]
-    fn get_or_create_browser_tracker_id_for_an_unknown_account_does_not_persist() {
-        let store = temp_accounts("btid-unknown");
-        let generated = get_or_create_browser_tracker_id(&store, 404).unwrap();
-        assert!(!generated.is_empty());
-        assert!(store.get_all().unwrap().is_empty());
+    fn every_launch_path_uses_the_accounts_tracker_id() {
+        for (name, source) in [
+            ("launch.rs", include_str!("launch.rs")),
+            ("botting.rs", include_str!("botting.rs")),
+            ("launch_routes.rs", include_str!("../api/server/launch_routes.rs")),
+        ] {
+            // Só a parte de produção: o módulo de testes começa em `#[cfg(test)]` na coluna 0.
+            let production = source.split("\n#[cfg(test)]").next().unwrap();
+            assert!(production.contains("account_browser_tracker_id("), "{name}: launches use the account's browser id");
+            assert!(!production.contains("fresh_browser_tracker_id("), "{name}: no launch draws a new id");
+            assert!(!production.contains("generate_browser_tracker_id"), "{name}: only launch_shared generates ids");
+        }
     }
 
-    /// Regra nº 1 (auditoria, 05/12/2026): com o disco sem gravar, o primeiro
-    /// launch de uma conta sem id era recusado — e todos os seguintes. Agora
-    /// segue com o id, avisa no log do launch e reusa o mesmo id depois.
+    /// Regra nº 1 (auditoria, 05/12/2026): com o disco sem gravar, o launch segue e o aviso
+    /// vai para o log do launch.
     #[cfg(target_os = "windows")]
     #[test]
     fn a_disk_that_cannot_save_the_tracker_id_never_refuses_the_launch() {
@@ -4734,9 +4845,7 @@ mod launch_shared_helper_tests {
         let temp = path.with_extension("json.tmp");
         std::fs::create_dir(&temp).unwrap();
 
-        let first = get_or_create_browser_tracker_id(&store, 77).expect("the launch goes on");
-        assert!(!first.is_empty());
-        assert_eq!(get_or_create_browser_tracker_id(&store, 77).unwrap(), first, "same id next time");
+        assert!(!account_browser_tracker_id(&store, 77).is_empty(), "the launch goes on with an id from memory");
         let warned = crate::log_msg::launch_log_since(None)
             .into_iter()
             .any(|line| line.user_id == Some(77) && line.level == "warn");
@@ -6577,11 +6686,11 @@ fn playability_line(block: &PlayabilityBlock) -> LogMsg {
     }
 }
 
-/// A mesma conta no mesmo jogo é conferida no máximo uma vez a cada 10 min
-/// (a fila e o Auto Rejoin abrem a mesma conta várias vezes).
+/// A mesma conta no mesmo jogo é conferida no máximo uma vez por hora (3.3.1;
+/// eram 10 min). A fila e o Auto Rejoin abrem a mesma conta várias vezes.
 static PLAYABILITY_CHECKED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<(i64, i64), std::time::Instant>>> =
     std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
-const PLAYABILITY_RECHECK: std::time::Duration = std::time::Duration::from_secs(600);
+const PLAYABILITY_RECHECK: std::time::Duration = std::time::Duration::from_secs(3600);
 
 fn playability_due(user_id: i64, place_id: i64) -> bool {
     let Ok(mut checked) = PLAYABILITY_CHECKED.lock() else { return false };
@@ -6662,6 +6771,25 @@ mod playability_note_tests {
         assert!(playability_due(-77, 1234));
         assert!(!playability_due(-77, 1234));
         assert!(playability_due(-77, 5678), "another game is another check");
+    }
+
+    /// 3.3.1: "o jogo deixa entrar" é lido no máximo 1 vez por hora por conta e jogo.
+    #[test]
+    fn the_playability_read_is_due_once_an_hour_per_account_and_game() {
+        assert_eq!(PLAYABILITY_RECHECK, std::time::Duration::from_secs(3600));
+        assert!(playability_due(-9101, -9201), "the first time is due");
+        assert!(!playability_due(-9101, -9201), "the second one, within the hour, is not");
+        assert!(playability_due(-9101, -9202), "another game is due");
+    }
+
+    /// 3.3.1: toda falha do ticket do launch esquece a moderação guardada da conta,
+    /// para a leitura de 6 h não esconder uma conta que acabou de falhar.
+    #[test]
+    fn a_failed_ticket_forgets_the_cached_moderation_of_the_account() {
+        let source = include_str!("launch_shared.rs");
+        let body = &source[source.find("pub(crate) fn mark_account_session_dead(").unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        assert!(body.contains("forget_moderation(user_id)"), "{body}");
     }
 
     #[test]

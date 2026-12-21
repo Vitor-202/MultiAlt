@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useState, useEffect } from "react";
 import { useTr } from "../../i18n/text";
 import { useStore } from "../../store";
+import { sessionCheckOn } from "../../utils/idleSessionCheck";
 import { NumberField } from "../ui/NumberField";
 import { TextField } from "../ui/TextField";
 import { Toggle } from "../ui/Toggle";
@@ -10,12 +11,10 @@ import { ActionCard } from "./settingsParts";
 import { type UseSettingsReturn } from "../../hooks/useSettings";
 import { SettingsGroup } from "./SettingsGroup";
 
-const PRESENCE_MINUTES_MAX = 9999;
-const PRESENCE_MINUTES_DEFAULT = 5;
 // Conferir as sessões sozinho (commands/session_watch.rs, as duas builds desde 03/12/2026): mesmos limites do backend.
 const SESSION_WATCH_MINUTES_MIN = 15;
-const SESSION_WATCH_MINUTES_MAX = 1440;
-const SESSION_WATCH_MINUTES_DEFAULT = 720;
+const SESSION_WATCH_MINUTES_MAX = 20160;
+const SESSION_WATCH_MINUTES_DEFAULT = 10080;
 // Termos pendentes e varredura (commands/auto_checks.rs, lote RAM+ onda 6): desligadas por padrão.
 const AUTO_CHECK_MINUTES_MIN = 60;
 const AUTO_CHECK_MINUTES_MAX = 10080;
@@ -33,6 +32,7 @@ function AutoCheckRow({
   description,
   enabledKey,
   enabledByDefault,
+  legacyKey,
   interval,
 }: {
   id: string;
@@ -41,16 +41,28 @@ function AutoCheckRow({
   description: string;
   enabledKey: string;
   enabledByDefault: boolean;
+  /** Chave antiga que vale como o mesmo interruptor (`AutoCookieRefresh`): liga se qualquer uma estiver ligada; a tela grava as duas. */
+  legacyKey?: string;
   /** O campo do intervalo (em minutos) e a chave do INI. */
   interval: { label: string; key: string; min: number; max: number; fallback: number };
 }) {
   const t = useTr();
   const raw = s.get("General", enabledKey, enabledByDefault ? "true" : "false");
   // A de sessão só desliga com "false"; as novas só ligam com "true" (o backend lê igual).
-  const on = enabledByDefault ? raw !== "false" : raw === "true";
+  // A conferência de sessão olha o valor gravado "cru" (vazio = nunca gravado): o antigo
+  // `AutoCookieRefresh` nasce "true" e não pode religar quem desligou (3.3.1).
+  const on = legacyKey
+    ? sessionCheckOn(s.get("General", enabledKey, ""), s.get("General", legacyKey, "true"))
+    : enabledByDefault
+      ? raw !== "false"
+      : raw === "true";
+  const setOn = (v: boolean) => {
+    s.setBool("General", enabledKey, v);
+    if (legacyKey) s.setBool("General", legacyKey, v);
+  };
   return (
     <div data-auto-check={id}>
-      <Toggle label={label} description={description} checked={on} onChange={(v) => s.setBool("General", enabledKey, v)} />
+      <Toggle label={label} description={description} checked={on} onChange={setOn} />
       <p className="set-row-hint -mt-1 mb-1">{t("Read-only: never signs an account out and never delays a launch.")}</p>
       <NumberField
         label={interval.label}
@@ -167,20 +179,9 @@ export function AccountsTab({ s }: { s: UseSettingsReturn }) {
       />
       <Toggle
         label="Show Presence"
-        description="Shows in the list which accounts are online"
+        description="Shows which accounts are in game on this PC. Roblox is never asked."
         checked={s.getBool("General", "ShowPresence")}
         onChange={(on) => s.setBool("General", "ShowPresence", on)}
-      />
-      <NumberField
-        label="Presence Refresh"
-        description="How often the online status of every account is re-checked. Needs Show Presence on, and never runs faster than every 30 seconds."
-        suffix="min"
-        min={1}
-        max={PRESENCE_MINUTES_MAX}
-        value={s.getNumber("General", "PresenceUpdateRate", PRESENCE_MINUTES_DEFAULT)}
-        onChange={(n) =>
-          s.setNumber("General", "PresenceUpdateRate", Math.min(PRESENCE_MINUTES_MAX, Math.max(1, Math.round(n))))
-        }
       />
       <Toggle
         label="Wrap long names"
@@ -200,12 +201,6 @@ export function AccountsTab({ s }: { s: UseSettingsReturn }) {
         checked={s.getBool("General", "DisableImages")}
         onChange={(on) => s.setBool("General", "DisableImages", on)}
       />
-      <Toggle
-        label="Renew cookies on their own"
-        description="Renews the cookies from time to time so they do not expire"
-        checked={s.getBool("General", "AutoCookieRefresh")}
-        onChange={(on) => s.setBool("General", "AutoCookieRefresh", on)}
-      />
 
       </SettingsGroup>
       <SettingsGroup id="accounts-automatic-checks" title={t("Automatic checks")}>
@@ -217,6 +212,7 @@ export function AccountsTab({ s }: { s: UseSettingsReturn }) {
           description="Checks now and then whether each account is still signed in, and marks the ones that need to sign in again."
           enabledKey="AutoSessionCheck"
           enabledByDefault
+          legacyKey="AutoCookieRefresh"
           interval={{ label: "Session check interval", key: "AutoSessionCheckMinutes", min: SESSION_WATCH_MINUTES_MIN, max: SESSION_WATCH_MINUTES_MAX, fallback: SESSION_WATCH_MINUTES_DEFAULT }}
         />
         <AutoCheckRow

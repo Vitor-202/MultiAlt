@@ -828,7 +828,8 @@ export function ChooseGameScreen() {
 
   // Carrega escondido o roblox.com da primeira conta (aba Webview), para
   // ela abrir na hora; trocar a primeira conta troca (depois de 0,8 s parada).
-  // Com o "Preload" desligado o backend só sobe o processo do navegador. Tudo
+  // Com o "Preload" desligado (o padrão desde 21/12/2026; só `true` no INI
+  // liga) o backend só sobe o processo do navegador, sem cookie. Tudo
   // some quando a Choose Game fecha. Ver docs/features/roblox-webview.md.
   // A conta do site é a escolhida na lista de contas (se ainda estiver no lote)
   // ou a primeira. É só estado de tela: a ordem do lote não muda.

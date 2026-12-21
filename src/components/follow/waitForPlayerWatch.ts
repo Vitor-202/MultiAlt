@@ -20,6 +20,8 @@ import {
  *
  * A presença é lida pelo comando `get_presence` — o mesmo do Follow, que nunca
  * passa por `run_with_session_retry` (o refresh derrubaria as sessões abertas).
+ * Uma leitura por volta, a cada 60 s, de **uma conta só** (o Roblox responde 401 à presença
+ * sem cookie, então não dá para ler anonimamente).
  */
 export type WaitWatch = {
   id: number;
@@ -114,6 +116,12 @@ function schedule(id: number, delayMs: number) {
   timer = setTimeout(() => void check(id), delayMs);
 }
 
+/** Presença do alvo, lida com o cookie de uma conta (sem cookie o Roblox responde 401). */
+async function readPresence(targetUserId: number): Promise<WaitPresence | undefined> {
+  const presences = await invoke<(WaitPresence & { userId?: number })[]>("get_presence", { userIds: [targetUserId] });
+  return presences?.find((p) => p.userId === targetUserId) ?? presences?.[0];
+}
+
 async function check(id: number) {
   timer = null;
   const watch = current;
@@ -128,11 +136,8 @@ async function check(id: number) {
   let decision: WaitDecision | null = null;
   let error: string | null = null;
   try {
-    const presences = await invoke<(WaitPresence & { userId?: number })[]>("get_presence", {
-      userIds: [watch.targetUserId],
-    });
-    const entry = presences?.find((p) => p.userId === watch.targetUserId) ?? presences?.[0];
-    decision = evaluateWaitPresence(entry, h.byFollowing());
+    const byFollowing = h.byFollowing();
+    decision = evaluateWaitPresence(await readPresence(watch.targetUserId), byFollowing);
   } catch (e) {
     error = String(e);
   }

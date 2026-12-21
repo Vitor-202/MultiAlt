@@ -8,11 +8,12 @@
  *   cliente que fechou);
  * - moderação lida nesta sessão, sessão inválida/sem cookie e a marca de
  *   verificação humana que ficou sem resolver (`HumanCheckAt`);
- * - presença do Roblox (só com `General.ShowPresence`);
+ * - presença local (só com `General.ShowPresence`): sai dos clientes deste PC
+ *   (`localPresence`), nunca de uma chamada ao Roblox;
  * - último uso (`LastUse`) e último jogo (`get_last_places`, histórico).
  */
 import type { LaunchTarget } from "../store";
-import type { Account, AutoReconnectEntry, ClosedClient, ModerationStatus } from "../types";
+import type { Account, AutoReconnectEntry, ClientHealth, ClosedClient, ModerationStatus } from "../types";
 import type { AccountLiveState } from "./accountLiveState";
 import { rejoinLaunchTarget } from "./closedClients";
 import { moderationBadge } from "./moderation";
@@ -45,14 +46,17 @@ export interface AccountStatus {
   sinceMs: number | null;
   /**
    * `true`: vem de um cliente/fila que o app acompanha agora. `false`: presença
-   * do Roblox, moderação, sessão ou marca guardada.
+   * local, moderação, sessão ou marca guardada.
    */
   live: boolean;
 }
 
 export interface AccountStatusInputs {
   live: AccountLiveState;
-  /** Presença do Roblox (0 offline, 1 online, 2 em jogo, 3 Studio); 0 com a presença desligada. */
+  /**
+   * Presença local (`localPresence`: 2 em jogo neste PC); 0 = não se sabe (sem
+   * cliente aqui ou presença desligada). 1 e 3 não vêm mais de lugar nenhum.
+   */
   presence: number;
   moderation?: ModerationStatus | null;
 }
@@ -97,6 +101,26 @@ export function accountStatus(account: Account, inputs: AccountStatusInputs): Ac
   if (inputs.presence >= 2) return idle("ingame", "ingame");
   if (inputs.presence === 1) return idle("online", "online");
   return idle("offline", "none");
+}
+
+/**
+ * A presença das contas da pessoa, só com o que roda NESTE PC (21/12/2026). O
+ * Roblox não é mais perguntado: as chamadas de presença ligavam as contas umas
+ * às outras e o "Account locked" vinha disso. Conta com cliente acompanhado pelo
+ * app (aberto ou adotado) e o log dizendo que está num jogo — sem queda e
+ * respondendo — vale 2 (em jogo). Sem cliente aqui, a conta fica sem entrada:
+ * não se sabe, e a tela não diz "Offline".
+ */
+export function localPresence(
+  running: ReadonlySet<number>,
+  health: ReadonlyMap<number, ClientHealth> | undefined
+): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const userId of running) {
+    const h = health?.get(userId);
+    if (h?.inGame && !h.drop && !h.notResponding) out.set(userId, 2);
+  }
+  return out;
 }
 
 /** Os números do cabeçalho do grupo ("2 in game · 1 reconnecting"…). */

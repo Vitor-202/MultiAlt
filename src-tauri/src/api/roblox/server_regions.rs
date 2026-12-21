@@ -85,14 +85,30 @@ pub struct ServerRegionProgress {
     pub total: usize,
 }
 
-/// Pausa entre chamadas de `join-game-instance`. O endpoint é o mesmo que o
-/// cliente usa para entrar no jogo; disparar em rajada toma 429 e, pior, marca
-/// a conta.
-pub const REGION_LOOKUP_DELAY_MS: u64 = 900;
+/// Pausa mínima entre chamadas de `join-game-instance`. O endpoint é o mesmo
+/// que o cliente usa para entrar no jogo; disparar em rajada toma 429 e, pior,
+/// marca a conta. Desde 21/12/2026 a pausa é sorteada entre este mínimo e
+/// [`REGION_LOOKUP_DELAY_MAX_MS`] (era 900 ms fixos): pedir o mínimo à Roblox.
+pub const REGION_LOOKUP_DELAY_MS: u64 = 1_500;
+/// Topo da pausa sorteada entre consultas de região.
+pub const REGION_LOOKUP_DELAY_MAX_MS: u64 = 2_000;
 
 /// Teto de servidores por pedido. Resolver 100 servidores levaria minutos e
 /// não é o que o usuário quer — ele quer achar UM servidor na região dele.
-pub const REGION_LOOKUP_MAX: usize = 40;
+/// 12 desde 21/12/2026 (era 40): cada consulta é um join com o cookie.
+pub const REGION_LOOKUP_MAX: usize = 12;
+
+/// A pausa antes da próxima consulta de região: `base_ms` mais um sorteio de
+/// até a largura da faixa padrão (1,5–2 s com o padrão). `0` = sem pausa (os
+/// testes do lote).
+pub fn region_lookup_pause(base_ms: u64) -> std::time::Duration {
+    if base_ms == 0 {
+        return std::time::Duration::ZERO;
+    }
+    let spread = REGION_LOOKUP_DELAY_MAX_MS - REGION_LOOKUP_DELAY_MS;
+    let span = crate::data::random_timing::Span::new(base_ms, Some(base_ms + spread));
+    std::time::Duration::from_millis(span.pick())
+}
 
 /// Aplica o template de `General.ServerRegionFormat`.
 ///
@@ -396,13 +412,13 @@ where
         .take(REGION_LOOKUP_MAX)
         .collect();
     let total = wanted.len();
-    let delay = std::time::Duration::from_millis(delay_ms);
     let mut out = Vec::with_capacity(total);
 
     on_progress(0, total);
     for (index, job_id) in wanted.iter().enumerate() {
         out.push(resolve_server_region(security_token, place_id, job_id, template).await);
         on_progress(index + 1, total);
+        let delay = region_lookup_pause(delay_ms);
         if index + 1 < total && !delay.is_zero() {
             tokio::time::sleep(delay).await;
         }
@@ -902,5 +918,30 @@ mod server_region_http_tests {
         assert_eq!(results.len(), 1, "o Job ID em branco é descartado");
         assert_eq!(results[0].label, "Santiago, CL");
         assert_eq!(seen, vec![(0, 1), (1, 1)]);
+    }
+}
+
+/// Pedir o mínimo à Roblox (21/12/2026): cada consulta de região é um
+/// `join-game-instance` com o cookie da conta, então o lote é curto e espaçado.
+#[cfg(test)]
+mod region_lookup_pacing_tests {
+    use super::*;
+
+    #[test]
+    fn a_region_batch_looks_up_at_most_10_to_15_servers() {
+        assert!((10..=15).contains(&REGION_LOOKUP_MAX), "teto = {REGION_LOOKUP_MAX}");
+    }
+
+    #[test]
+    fn the_pause_between_region_lookups_is_1_5_to_2_seconds_and_varies() {
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..200 {
+            let pause = region_lookup_pause(REGION_LOOKUP_DELAY_MS).as_millis() as u64;
+            assert!((1_500..=2_000).contains(&pause), "pausa = {pause} ms");
+            seen.insert(pause);
+        }
+        assert!(seen.len() > 1, "a pausa precisa variar: {seen:?}");
+        // Zero continua zero (os testes do lote passam 0).
+        assert_eq!(region_lookup_pause(0), std::time::Duration::ZERO);
     }
 }

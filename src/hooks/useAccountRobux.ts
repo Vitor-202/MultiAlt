@@ -6,12 +6,23 @@ import { invoke } from "@tauri-apps/api/core";
  * renovar a sessão (`read_without_refresh`), uma conta por chamada; por isso:
  *
  * - só pede quando a coluna está ligada (nasce desligada);
- * - no máximo `ROBUX_CONCURRENCY` contas ao mesmo tempo;
+ * - **uma conta por vez** (`ROBUX_CONCURRENCY`), com uma pausa sorteada de
+ *   1–2 s entre uma e a próxima (21/12/2026): muitas leituras seguidas do
+ *   mesmo IP ajudam o Roblox a ligar as contas (e travá-las);
  * - o valor fica na memória por `ROBUX_CACHE_MS`: trocar de visão ou rolar a
  *   lista não pede de novo ao Roblox.
  */
-export const ROBUX_CONCURRENCY = 3;
+export const ROBUX_CONCURRENCY = 1;
 export const ROBUX_CACHE_MS = 5 * 60_000;
+/** Pausa mínima e máxima entre o fim de uma leitura e o começo da próxima. */
+export const ROBUX_PAUSE_MIN_MS = 1_000;
+export const ROBUX_PAUSE_MAX_MS = 2_000;
+
+/** A pausa para um sorteio `roll` em [0, 1]: de 1 s a 2 s. */
+export function robuxPauseMs(roll: number): number {
+  const clamped = Math.min(1, Math.max(0, roll));
+  return Math.round(ROBUX_PAUSE_MIN_MS + clamped * (ROBUX_PAUSE_MAX_MS - ROBUX_PAUSE_MIN_MS));
+}
 
 type Entry = { at: number; value: number | null };
 const cache = new Map<number, Entry>();
@@ -22,14 +33,25 @@ let active = 0;
 export function clearRobuxCache(): void {
   cache.clear();
   inFlight.clear();
+  waiters.length = 0;
+  active = 0;
+  nextAllowedAt = 0;
 }
+
+/** Antes disto a próxima leitura não sai (fim da anterior + pausa sorteada). */
+let nextAllowedAt = 0;
 
 async function withSlot<T>(run: () => Promise<T>): Promise<T> {
   if (active >= ROBUX_CONCURRENCY) await new Promise<void>((resolve) => waiters.push(resolve));
   active += 1;
   try {
+    // A pausa vale também para quem chega depois (rolar a lista): conta do
+    // fim da leitura anterior, não só para a fila.
+    const wait = nextAllowedAt - Date.now();
+    if (wait > 0) await new Promise<void>((resolve) => setTimeout(resolve, wait));
     return await run();
   } finally {
+    nextAllowedAt = Date.now() + robuxPauseMs(Math.random());
     active -= 1;
     waiters.shift()?.();
   }

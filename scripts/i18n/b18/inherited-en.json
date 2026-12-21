@@ -49,7 +49,6 @@
     "next",
     "Legend:",
     "invalid",
-    "studio",
     "Minimize",
     "Maximize",
     "Restore",
@@ -306,8 +305,7 @@
     "Downloading...",
     "Retry Download",
     "Reinstall",
-    "Download",
-    "Presence Refresh"
+    "Download"
   ],
   "Settings › App": [
     "Region Format",

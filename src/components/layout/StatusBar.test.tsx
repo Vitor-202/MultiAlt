@@ -81,32 +81,22 @@ describe("StatusBar", () => {
     expect(screen.getAllByText("in game")).toHaveLength(1);
   });
 
-  it("counts each presence state once, without overlap", () => {
+  // 21/12/2026: a presença sai só dos clientes deste PC (nada do Roblox), então
+  // "online" e "studio" não têm mais de onde vir: a barra conta só quem está em jogo.
+  it("counts only the accounts in game on this PC, with no online or studio counter", () => {
     renderPresence([
-      [1, 1],
+      [1, 2],
       [2, 2],
-      [3, 0],
     ]);
-    // A conta em jogo nao pode ser contada tambem como online.
-    expect(counter("online")).toBe("1 online");
-    expect(counter("in game")).toBe("1 in game");
-    expect(counter("studio")).toBe("0 studio");
+    expect(counter("in game")).toBe("2 in game");
+    expect(screen.queryAllByText((_, node) => /^\d+ online$/.test((node?.textContent ?? "").replace(/\s+/g, " ").trim()))).toHaveLength(0);
+    expect(screen.queryAllByText((_, node) => /^\d+ studio$/.test((node?.textContent ?? "").replace(/\s+/g, " ").trim()))).toHaveLength(0);
   });
 
-  it("does not fold a Studio session into the in-game counter", () => {
-    renderPresence([
-      [1, 3],
-      [2, 3],
-      [3, 2],
-    ]);
-    expect(counter("studio")).toBe("2 studio");
-    expect(counter("in game")).toBe("1 in game");
-    expect(counter("online")).toBe("0 online");
-  });
-
-  it("gives the studio legend entry a counter of its own", () => {
-    renderPresence([[1, 3]]);
-    expect(counter("studio")).toBe("1 studio");
+  it("drops the studio entry from the legend (nothing local can say Studio)", () => {
+    renderPresence([]);
+    expect(screen.queryByText("studio")).not.toBeInTheDocument();
+    expect(counter("in game")).toBe("0 in game");
   });
 
   it("reports how many clients this app launched", () => {
@@ -149,7 +139,7 @@ describe("StatusBar", () => {
 
   it("always shows the status-dot legend", () => {
     renderBar();
-    for (const label of ["invalid", "idle 20d+", "launched", "online", "in game", "studio"]) {
+    for (const label of ["invalid", "idle 20d+", "launched", "online", "in game"]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
   });
@@ -217,7 +207,7 @@ describe("StatusBar — actionStatus", () => {
 describe("StatusBar — legend icons", () => {
   it("shows an icon next to each color in the legend", () => {
     renderBar();
-    for (const kind of ["invalid", "aged", "launched", "online", "ingame", "studio"]) {
+    for (const kind of ["invalid", "aged", "launched", "online", "ingame"]) {
       const badge = document.querySelector(`[data-testid="status-legend"] [data-status="${kind}"]`);
       expect(badge, kind).not.toBeNull();
       expect(badge!.querySelector("svg"), kind).not.toBeNull();

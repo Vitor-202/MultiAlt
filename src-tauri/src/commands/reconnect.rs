@@ -204,6 +204,10 @@ pub enum ClientTrouble {
     /// O processo terminou antes de entrar no jogo, sem o app fechá-lo e sem a
     /// pessoa sair: quebrou ao carregar (falta de memória, sobretudo).
     ClosedWhileLoading,
+    /// Cliente cujo log não pôde ser lido e que o Roblox, depois de já tê-lo
+    /// mostrado em jogo, deu como fora de jogo `PRESENCE_STRIKES` vezes seguidas
+    /// (a reserva da presença, `presence_reserve_watched`).
+    PresenceOut,
 }
 
 /// Janela "Não respondendo" por mais isto, depois dos 30 s do monitor
@@ -291,11 +295,22 @@ impl ClientTroubleWatch {
     }
 }
 
-// ── Presença do Roblox: a rede de segurança (dono, 28/11/2026) ────────────
+// ── Presença do Roblox: a reserva rara (dono, 28/11/2026; 21/12/2026) ─────
+//
+// 21/12/2026: "Account locked" nas contas pagas vinha das chamadas que ligam as
+// contas umas às outras. A queda passou a ser decidida só pelo log e pelo
+// processo do cliente (client_health.rs, `ClientTroubleWatch`); a presença virou
+// uma reserva SEM cookie, de 5 em 5 min, uma conta por pedido, e só para o
+// cliente cujo log NÃO pôde ser lido (`presence_reserve_watched`). Com o log lido
+// — o caso de quase todo cliente — o Roblox não é perguntado. Antes: lotes de 50
+// com o cookie da primeira conta, a cada 90 s, mais até 8 conferências com o
+// cookie de cada conta, para todo cliente que o log dava como em jogo.
+//
+// O texto abaixo é de 28/11 (as travas continuam valendo):
 //
 // A queda vem do log do cliente (client_health.rs). Para o que o log não
 // contar (formato novo, aviso que não escreve linha nenhuma), a reconexão
-// pergunta ao Roblox, de 30 em 30 s, se cada conta que o log dá como "em
+// pergunta ao Roblox, de 90 em 90 s, se cada conta que o log dá como "em
 // jogo" está mesmo num jogo. É o que o RoDock, o bloxkeep e o
 // multi-roblox-manager fazem (docs/investigacao-reconexao-teleporte-2026-11-28.md),
 // com as travas que eles ensinam e mais duas:
@@ -305,21 +320,58 @@ impl ClientTroubleWatch {
 //   não ver, por privacidade);
 // - erro, 429 ou resposta velha é "não sei": nunca conta;
 // - todas as contas "fora" ao mesmo tempo é o Roblox fora do ar, não as contas.
-// Derrubar um cliente bom é pior que demorar: três respostas seguidas (~1 min e
+// Derrubar um cliente bom é pior que demorar: três respostas seguidas (~4 min e
 // meio), e só depois de 3 min no jogo.
 
-/// De quanto em quanto tempo a presença é perguntada.
+/// De quanto em quanto tempo a presença é perguntada. Era 30 s; 90 s em
+/// 20/12/2026; 5 min desde 21/12/2026, quando virou reserva só para cliente sem
+/// log. A queda de verdade vem do log e do processo do cliente.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub const PRESENCE_POLL_MS: i64 = 30_000;
+pub const PRESENCE_POLL_MS: i64 = 300_000;
 /// O cliente tem de estar no jogo (pelo log) há pelo menos isto.
 pub const PRESENCE_MIN_IN_GAME_MS: i64 = 180_000;
 /// Respostas seguidas "fora de jogo" que viram queda.
 pub const PRESENCE_STRIKES: u32 = 3;
-/// Resposta mais velha que isto não é usada.
-pub const PRESENCE_ANSWER_MAX_AGE_MS: i64 = 60_000;
+/// Resposta mais velha que isto não é usada (mais que um intervalo da pergunta).
+pub const PRESENCE_ANSWER_MAX_AGE_MS: i64 = 360_000;
 /// `userPresenceType` de quem está num jogo.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub const PRESENCE_IN_GAME: i32 = 2;
+
+/// O que decide se um cliente entra na reserva da presença, numa passada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PresenceReserveInput {
+    /// `General.ReconnectPresenceCheck` (só o texto "false" desliga).
+    pub check_on: bool,
+    /// Cliente do site que o app só reconheceu (não é dele reabrir).
+    pub adopted: bool,
+    /// A reconexão automática está ligada para a conta.
+    pub reconnect_on: bool,
+    /// O Auto Rejoin cuida da conta.
+    pub auto_rejoin: bool,
+    /// O monitor de quedas já tem o retrato deste cliente (mesmo pid).
+    pub has_view: bool,
+    /// O log do cliente foi achado e é lido.
+    pub log_found: bool,
+    pub exited: bool,
+    pub not_responding: bool,
+    pub has_drop: bool,
+}
+
+/// O cliente entra na reserva da presença? Só o que o app abriu, com a reconexão
+/// ligada, vivo, respondendo, sem queda — e cujo log NÃO pôde ser lido. Com o
+/// log lido, o log e o processo decidem sozinhos e o Roblox não é perguntado.
+pub fn presence_reserve_watched(input: PresenceReserveInput) -> bool {
+    input.check_on
+        && !input.adopted
+        && input.reconnect_on
+        && !input.auto_rejoin
+        && input.has_view
+        && !input.log_found
+        && !input.exited
+        && !input.not_responding
+        && !input.has_drop
+}
 
 /// O que o Roblox respondeu de uma conta, e quando.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -333,15 +385,14 @@ pub struct PresenceAnswer {
 pub struct PresenceClient {
     pub user_id: i64,
     pub pid: u32,
-    /// Cliente que o app abriu, com a reconexão ligada, que o log dá como em
-    /// jogo, sem queda e respondendo.
+    /// Cliente na reserva da presença (`presence_reserve_watched`).
     pub watched: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
 struct PresenceState {
     pid: u32,
-    /// Desde quando o log dá este cliente como em jogo.
+    /// Desde quando este cliente é vigiado (na reserva).
     in_game_since_ms: Option<i64>,
     /// O Roblox já mostrou a conta em jogo neste cliente.
     seen_in_game: bool,
@@ -358,12 +409,16 @@ pub struct PresenceWatch {
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 impl PresenceWatch {
-    /// As contas a perguntar na próxima rodada.
-    pub fn wanted(&self) -> Vec<i64> {
+    /// As contas a perguntar na próxima rodada: vigiadas há pelo menos
+    /// `PRESENCE_MIN_IN_GAME_MS` (21/12/2026: o cliente recém-aberto ainda sem
+    /// log achado não dispara pergunta) e ainda sem aviso.
+    pub fn wanted(&self, now_ms: i64) -> Vec<i64> {
         let mut ids: Vec<i64> = self
             .clients
             .iter()
-            .filter(|(_, state)| state.in_game_since_ms.is_some() && !state.reported)
+            .filter(|(_, state)| {
+                state.in_game_since_ms.is_some_and(|since| now_ms - since >= PRESENCE_MIN_IN_GAME_MS) && !state.reported
+            })
             .map(|(uid, _)| *uid)
             .collect();
         ids.sort_unstable();
@@ -473,6 +528,19 @@ pub(crate) fn trouble_drop(trouble: ClientTrouble, now_ms: i64) -> (ClientDrop, 
             AttemptPace::Normal,
             RECONNECT_ERROR_CLOSED_WHILE_LOADING,
             log_msg!("The client closed while loading the game: treating it as a drop"),
+        ),
+        // Sem texto de erro: a Sessão mostra só a queda (nenhuma frase nova a traduzir).
+        ClientTrouble::PresenceOut => (
+            ClientDrop {
+                kind: DropKind::Disconnected,
+                reason: Some(DropReason::Other),
+                code: None,
+                message: None,
+                since_ms: now_ms,
+            },
+            AttemptPace::Normal,
+            "",
+            log_msg!("Roblox says the account is not in a game and the log shows no drop: treating it as a drop"),
         ),
     }
 }
@@ -2262,7 +2330,7 @@ pub(crate) fn reconnect_after_health_tick(app: &tauri::AppHandle, notices: &[Hea
         .map(|v| v.clone())
         .unwrap_or_default();
     // O que o monitor não chama de queda, mas deixa a conta fora do jogo.
-    let troubles = watch_client_troubles(&tracked, &views, now_ms);
+    let mut troubles = watch_client_troubles(&tracked, &views, now_ms);
     let has_work = with_reconnect_book(|book| !book.entries.is_empty())
         || notices.iter().any(|n| matches!(n, HealthNotice::Dropped { .. }))
         || !troubles.is_empty();
@@ -2273,9 +2341,11 @@ pub(crate) fn reconnect_after_health_tick(app: &tauri::AppHandle, notices: &[Hea
     }
     let settings = ReconnectSettings::load(app);
     RECONNECT_GUARDING.store(settings.guarding(&tracked), std::sync::atomic::Ordering::Relaxed);
-    // O que o log não contar, a presença do Roblox conta (a queda sai na
-    // próxima passada do monitor, pelo caminho de sempre).
-    watch_presence(app, &tracked, &views, &settings, now_ms);
+    // Reserva rara: só o cliente cujo log não pôde ser lido, sem cookie. O
+    // monitor de quedas não tem o log dele, então a queda entra como problema.
+    let presence_out = watch_presence(app, &tracked, &views, &settings, now_ms);
+    let has_work = has_work || !presence_out.is_empty();
+    troubles.extend(presence_out.into_iter().map(|(uid, pid)| (uid, pid, ClientTrouble::PresenceOut)));
     if !has_work {
         return;
     }
@@ -2313,10 +2383,11 @@ pub(crate) fn reconnect_after_health_tick(app: &tauri::AppHandle, notices: &[Hea
             auto_rejoin: managed_by_auto_rejoin(&botting, user_id),
             target: Some(target),
             pace,
-            error: Some(error.to_string()),
+            error: (!error.is_empty()).then(|| error.to_string()),
             // Entrada que falhou e quebrou carregando: nunca entrou. O travado
-            // é `crashed` (já não conta como aberto).
-            never_joined: trouble != ClientTrouble::Hung,
+            // é `crashed` (já não conta como aberto); o da presença o Roblox já
+            // mostrou em jogo.
+            never_joined: matches!(trouble, ClientTrouble::JoinFailed { .. } | ClientTrouble::ClosedWhileLoading),
         };
         let (notice, _) = with_reconnect_book(|book| book.on_drop_decided(input, now_ms));
         if let Some(n) = notice {
@@ -2465,13 +2536,6 @@ fn watch_client_troubles(
     watch.observe(&clients, now_ms)
 }
 
-/// Contas por pedido de presença.
-#[cfg(target_os = "windows")]
-const PRESENCE_BATCH: usize = 50;
-/// Confirmações "pela própria conta" por rodada (uma chamada cada).
-#[cfg(target_os = "windows")]
-const PRESENCE_OWN_CHECKS_MAX: usize = 8;
-
 #[cfg(target_os = "windows")]
 #[derive(Default)]
 struct PresencePoll {
@@ -2479,14 +2543,14 @@ struct PresencePoll {
     answers: HashMap<i64, PresenceAnswer>,
     last_poll_ms: i64,
     in_flight: bool,
-    round: usize,
 }
 
 #[cfg(target_os = "windows")]
 static PRESENCE_POLL: std::sync::LazyLock<std::sync::Mutex<PresencePoll>> =
     std::sync::LazyLock::new(|| std::sync::Mutex::new(PresencePoll::default()));
 
-/// A passada da presença: quem vigiar, quem caiu, e a próxima pergunta.
+/// A passada da reserva da presença: quem vigiar, quem caiu (devolvido para
+/// virar problema) e a próxima pergunta.
 #[cfg(target_os = "windows")]
 fn watch_presence(
     app: &tauri::AppHandle,
@@ -2494,8 +2558,7 @@ fn watch_presence(
     views: &HashMap<i64, ClientHealthView>,
     settings: &ReconnectSettings,
     now_ms: i64,
-) {
-    let on = settings.presence_check;
+) -> Vec<(i64, u32)> {
     let botting = current_botting_status();
     let clients: Vec<PresenceClient> = tracked
         .iter()
@@ -2504,92 +2567,72 @@ fn watch_presence(
             PresenceClient {
                 user_id: p.user_id,
                 pid: p.pid,
-                watched: on
-                    && !p.adopted
-                    && settings.enabled(p.user_id)
-                    && !managed_by_auto_rejoin(&botting, p.user_id)
-                    && view.is_some_and(|v| {
-                        v.in_game && !v.not_responding && !v.exited && !v.challenge && v.drop.is_none()
-                    }),
+                watched: presence_reserve_watched(PresenceReserveInput {
+                    check_on: settings.presence_check,
+                    adopted: p.adopted,
+                    reconnect_on: settings.enabled(p.user_id),
+                    auto_rejoin: managed_by_auto_rejoin(&botting, p.user_id),
+                    has_view: view.is_some(),
+                    log_found: view.is_some_and(|v| v.log_found),
+                    exited: view.is_some_and(|v| v.exited),
+                    not_responding: view.is_some_and(|v| v.not_responding),
+                    has_drop: view.is_some_and(|v| v.drop.is_some()),
+                }),
             }
         })
         .collect();
-    let (gone, wanted, round) = {
+    let (gone, wanted) = {
         let mut poll = lock_or_recover(&PRESENCE_POLL);
         let answers = std::mem::take(&mut poll.answers);
         let gone = poll.watch.observe(&clients, &answers, now_ms);
         poll.answers = answers;
-        let wanted = poll.watch.wanted();
+        let wanted = poll.watch.wanted(now_ms);
         let due = !wanted.is_empty() && !poll.in_flight && now_ms - poll.last_poll_ms >= PRESENCE_POLL_MS;
         if due {
             poll.in_flight = true;
             poll.last_poll_ms = now_ms;
-            poll.round = poll.round.wrapping_add(1);
         }
-        (gone, due.then_some(wanted), poll.round)
+        (gone, due.then_some(wanted))
     };
-    for (user_id, pid) in gone {
-        report_out_of_game(user_id, pid);
+    for (user_id, _) in &gone {
         let line = log_msg!("Roblox says the account is not in a game and the log shows no drop: treating it as a drop");
-        emit_launch_log(app, user_id, "warn", "reconnect", line);
+        emit_launch_log(app, *user_id, "warn", "reconnect", line);
     }
-    let Some(wanted) = wanted else {
-        return;
-    };
-    // Os cookies saem antes das chamadas (só leitura, sem renovar sessão).
-    let cookies: HashMap<i64, String> = wanted
-        .iter()
-        .filter_map(|uid| get_cookie(app.state::<AccountStore>().inner(), *uid).ok().map(|c| (*uid, c)))
-        .collect();
-    tauri::async_runtime::spawn(async move {
-        let found = fetch_presence_answers(&wanted, &cookies, round).await;
-        let at_ms = chrono::Utc::now().timestamp_millis();
-        let mut poll = lock_or_recover(&PRESENCE_POLL);
-        poll.in_flight = false;
-        poll.answers.retain(|uid, _| wanted.contains(uid));
-        for (user_id, in_game) in found {
-            poll.answers.insert(user_id, PresenceAnswer { in_game, at_ms });
-        }
-    });
+    if let Some(wanted) = wanted {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let found = fetch_presence_answers(&app, &wanted).await;
+            let at_ms = chrono::Utc::now().timestamp_millis();
+            let mut poll = lock_or_recover(&PRESENCE_POLL);
+            poll.in_flight = false;
+            poll.answers.retain(|uid, _| wanted.contains(uid));
+            for (user_id, in_game) in found {
+                poll.answers.insert(user_id, PresenceAnswer { in_game, at_ms });
+            }
+        });
+    }
+    gone
 }
 
-/// Uma rodada: um pedido por lote com a primeira conta do lote e, para quem
-/// veio "fora de jogo", a confirmação pela própria conta. Falha é "não sei"
-/// (a conta fica sem resposta nesta rodada). Nunca renova sessão.
+/// Uma rodada da reserva: cada conta é lida com o cookie DELA mesma (o Roblox responde 401 à
+/// presença sem cookie) e uma conta por pedido (nenhum pedido junta as contas). Falha é "não sei".
+/// "Fora de jogo" de quem a privacidade esconde nunca vira queda: só conta quem
+/// o Roblox já mostrou em jogo neste cliente (`PresenceWatch`).
 #[cfg(target_os = "windows")]
-async fn fetch_presence_answers(wanted: &[i64], cookies: &HashMap<i64, String>, round: usize) -> Vec<(i64, bool)> {
+async fn fetch_presence_answers(app: &tauri::AppHandle, wanted: &[i64]) -> Vec<(i64, bool)> {
     let mut out = Vec::new();
-    let mut doubtful = Vec::new();
-    for chunk in wanted.chunks(PRESENCE_BATCH) {
-        let Some((viewer, cookie)) = chunk.iter().find_map(|uid| cookies.get(uid).map(|c| (*uid, c))) else {
-            continue;
-        };
-        let Ok(list) = api::roblox::get_presence_as(Some(cookie), chunk).await else {
-            continue;
-        };
-        for presence in list.iter().filter(|p| chunk.contains(&p.user_id)) {
-            if presence.user_presence_type == PRESENCE_IN_GAME {
-                out.push((presence.user_id, true));
-            } else if presence.user_id == viewer {
-                // Respondido pela própria conta.
-                out.push((presence.user_id, false));
-            } else {
-                doubtful.push(presence.user_id);
-            }
+    let store = app.state::<AccountStore>();
+    for (i, user_id) in wanted.iter().enumerate() {
+        if i > 0 {
+            tokio::time::sleep(Duration::from_millis(500)).await;
         }
-    }
-    if !doubtful.is_empty() {
-        // Rodízio: com mais dúvidas que o teto, cada rodada confere outras.
-        let start = round.wrapping_mul(PRESENCE_OWN_CHECKS_MAX) % doubtful.len();
-        doubtful.rotate_left(start);
-    }
-    for user_id in doubtful.into_iter().take(PRESENCE_OWN_CHECKS_MAX) {
-        let Some(cookie) = cookies.get(&user_id) else {
+        let Ok(token) = get_cookie(store.inner(), *user_id) else { continue };
+        if token.trim().is_empty() {
             continue;
-        };
-        if let Ok(list) = api::roblox::get_presence_as(Some(cookie), &[user_id]).await {
-            if let Some(presence) = list.iter().find(|p| p.user_id == user_id) {
-                out.push((user_id, presence.user_presence_type == PRESENCE_IN_GAME));
+        }
+        if let Ok(list) = api::roblox::get_presence_as(Some(&token), &[*user_id]).await {
+            if let Some(presence) = list.iter().find(|p| p.user_id == *user_id) {
+                out.push((*user_id, presence.user_presence_type == PRESENCE_IN_GAME));
             }
         }
     }
@@ -4782,6 +4825,74 @@ mod reconnect_presence_tests {
     const T0: i64 = 1_791_000_000_000;
     const POLL: i64 = PRESENCE_POLL_MS;
 
+    /// 21/12/2026: a presença virou reserva rara (no mínimo 5 min entre
+    /// perguntas; era 90 s, e 30 s antes de 20/12) e a resposta vale por mais
+    /// que um intervalo, senão nenhuma contaria. A queda vem do log e do processo.
+    #[test]
+    fn the_presence_poll_is_rare_and_an_answer_outlives_one_interval() {
+        assert!(PRESENCE_POLL_MS >= 300_000, "{PRESENCE_POLL_MS}");
+        assert!(PRESENCE_ANSWER_MAX_AGE_MS >= PRESENCE_POLL_MS + 30_000, "{PRESENCE_ANSWER_MAX_AGE_MS}");
+    }
+
+    fn reserve() -> PresenceReserveInput {
+        PresenceReserveInput {
+            check_on: true,
+            adopted: false,
+            reconnect_on: true,
+            auto_rejoin: false,
+            has_view: true,
+            log_found: false,
+            exited: false,
+            not_responding: false,
+            has_drop: false,
+        }
+    }
+
+    /// 21/12/2026 (dono: "perguntar o mínimo ao Roblox"): o log e o processo
+    /// decidem a queda. A presença só vigia o cliente cujo log NÃO pôde ser lido
+    /// — com o log lido, o Roblox nunca é perguntado.
+    /// O Roblox responde 401 à presença sem cookie (conferido em 21/12/2026): a reserva lê a
+    /// presença de cada conta com o cookie DELA mesma (uma por pedido, nenhuma junta as contas).
+    #[test]
+    fn the_presence_reserve_reads_each_account_with_its_own_cookie() {
+        let source = include_str!("reconnect.rs");
+        let production = source.split("\n#[cfg(test)]\nmod ").next().unwrap();
+        let start = production.find("async fn fetch_presence_answers(").unwrap();
+        let body = &production[start..production[start..].find("\n}\n").unwrap() + start];
+        assert!(!body.contains("get_presence_as(None"), "anonymous presence answers 401");
+        assert!(body.contains("get_presence_as(Some("));
+        assert!(body.contains("get_cookie("));
+    }
+
+    #[test]
+    fn the_presence_reserve_watches_only_clients_whose_log_cannot_be_read() {
+        assert!(presence_reserve_watched(reserve()));
+        let never = [
+            PresenceReserveInput { log_found: true, ..reserve() },
+            PresenceReserveInput { check_on: false, ..reserve() },
+            PresenceReserveInput { adopted: true, ..reserve() },
+            PresenceReserveInput { reconnect_on: false, ..reserve() },
+            PresenceReserveInput { auto_rejoin: true, ..reserve() },
+            // Sem retrato do monitor ainda não se sabe se o log foi achado.
+            PresenceReserveInput { has_view: false, ..reserve() },
+            PresenceReserveInput { exited: true, ..reserve() },
+            PresenceReserveInput { not_responding: true, ..reserve() },
+            PresenceReserveInput { has_drop: true, ..reserve() },
+        ];
+        for (i, input) in never.into_iter().enumerate() {
+            assert!(!presence_reserve_watched(input), "case {i}");
+        }
+    }
+
+    /// O cliente sem log que o Roblox deu como fora de jogo vira queda pelo
+    /// caminho dos problemas (o monitor de quedas não tem o log para marcá-la).
+    #[test]
+    fn a_client_roblox_says_left_the_game_is_a_drop_with_no_error_text() {
+        let (drop, pace, error, line) = trouble_drop(ClientTrouble::PresenceOut, T0);
+        assert_eq!((drop.kind, drop.reason, pace, error), (DropKind::Disconnected, Some(DropReason::Other), AttemptPace::Normal, ""));
+        assert!(line.render().contains("not in a game"));
+    }
+
     fn watched(user_id: i64, pid: u32) -> PresenceClient {
         PresenceClient {
             user_id,
@@ -4797,12 +4908,13 @@ mod reconnect_presence_tests {
             .collect()
     }
 
-    /// Vigiado desde T0 e já visto em jogo pelo Roblox; devolve a hora depois dos 3 min.
+    /// Vigiado desde T0 e já visto em jogo pelo Roblox; devolve a hora depois
+    /// dos 3 min e da resposta "em jogo" (o intervalo passou de 3 min em 21/12).
     fn settled(watch: &mut PresenceWatch, clients: &[PresenceClient]) -> i64 {
         assert!(watch.observe(clients, &HashMap::new(), T0).is_empty());
         let all: Vec<(i64, bool)> = clients.iter().map(|c| (c.user_id, true)).collect();
         assert!(watch.observe(clients, &says(&all, T0 + POLL), T0 + POLL).is_empty());
-        T0 + PRESENCE_MIN_IN_GAME_MS
+        (T0 + PRESENCE_MIN_IN_GAME_MS).max(T0 + POLL + 1)
     }
 
     #[test]
@@ -4814,7 +4926,7 @@ mod reconnect_presence_tests {
         assert!(watch.observe(&clients, &says(&[(1, false)], t + POLL), t + POLL).is_empty());
         assert_eq!(watch.observe(&clients, &says(&[(1, false)], t + 2 * POLL), t + 2 * POLL), vec![(1, 100)]);
         assert!(watch.observe(&clients, &says(&[(1, false)], t + 3 * POLL), t + 3 * POLL).is_empty(), "one notice");
-        assert!(watch.wanted().is_empty(), "already reported: not asked again");
+        assert!(watch.wanted(t + 3 * POLL).is_empty(), "already reported: not asked again");
     }
 
     /// Conta com a presença escondida: o Roblox nunca a mostra em jogo, e ela
@@ -4827,7 +4939,7 @@ mod reconnect_presence_tests {
             let at = T0 + round * POLL;
             assert!(watch.observe(&clients, &says(&[(1, false)], at), at).is_empty(), "round {round}");
         }
-        assert_eq!(watch.wanted(), vec![1]);
+        assert_eq!(watch.wanted(T0 + 20 * POLL), vec![1]);
     }
 
     #[test]
@@ -4867,11 +4979,11 @@ mod reconnect_presence_tests {
         let mut watch = PresenceWatch::default();
         let clients = [watched(1, 100)];
         watch.observe(&clients, &HashMap::new(), T0);
-        watch.observe(&clients, &says(&[(1, true)], T0 + POLL), T0 + POLL);
-        for round in 2..6 {
-            let at = T0 + round * POLL;
+        watch.observe(&clients, &says(&[(1, true)], T0 + 20_000), T0 + 20_000);
+        // Respostas "fora" bem espaçadas, todas antes dos 3 minutos no jogo.
+        for at in [T0 + 60_000, T0 + 100_000, T0 + 140_000, T0 + 170_000] {
             assert!(at - T0 < PRESENCE_MIN_IN_GAME_MS);
-            assert!(watch.observe(&clients, &says(&[(1, false)], at), at).is_empty(), "round {round}");
+            assert!(watch.observe(&clients, &says(&[(1, false)], at), at).is_empty(), "at +{}s", (at - T0) / 1000);
         }
     }
 
@@ -4910,7 +5022,7 @@ mod reconnect_presence_tests {
         // O cliente caiu pelo log (deixa de ser vigiado) e outro abriu.
         let paused = [PresenceClient { watched: false, ..watched(1, 100) }];
         assert!(watch.observe(&paused, &says(&[(1, false)], t + 2 * POLL), t + 2 * POLL).is_empty());
-        assert!(watch.wanted().is_empty());
+        assert!(watch.wanted(t + 2 * POLL).is_empty());
         let reopened = [watched(1, 101)];
         for round in 3..12 {
             let at = t + round * POLL;
@@ -4918,7 +5030,26 @@ mod reconnect_presence_tests {
         }
         // Conta que sumiu do tracker é esquecida.
         watch.observe(&[], &HashMap::new(), t + 20 * POLL);
-        assert!(watch.wanted().is_empty());
+        assert!(watch.wanted(t + 20 * POLL).is_empty());
+    }
+
+    /// Cliente recém-aberto ainda não teve o log achado pelo monitor: os
+    /// primeiros 3 min vigiado não perguntam nada (o log costuma aparecer em
+    /// segundos, e aí ele sai da reserva sem o Roblox ter sido perguntado).
+    #[test]
+    fn a_client_watched_for_less_than_three_minutes_is_not_asked() {
+        let mut watch = PresenceWatch::default();
+        let clients = [watched(1, 100)];
+        watch.observe(&clients, &HashMap::new(), T0);
+        assert!(watch.wanted(T0).is_empty());
+        assert!(watch.wanted(T0 + PRESENCE_MIN_IN_GAME_MS - 1).is_empty());
+        // O log apareceu antes dos 3 min: sai da reserva e nunca é perguntado.
+        let log_found = [PresenceClient { watched: false, ..watched(1, 100) }];
+        watch.observe(&log_found, &HashMap::new(), T0 + 10_000);
+        assert!(watch.wanted(T0 + 10 * POLL).is_empty());
+        // Sem log por 3 min: entra na próxima rodada.
+        watch.observe(&clients, &HashMap::new(), T0 + 20_000);
+        assert_eq!(watch.wanted(T0 + 20_000 + PRESENCE_MIN_IN_GAME_MS), vec![1]);
     }
 }
 

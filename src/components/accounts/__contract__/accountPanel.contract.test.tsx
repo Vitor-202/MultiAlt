@@ -107,21 +107,29 @@ describe("SingleSelectSidebar — header", () => {
     expect(panel()).not.toHaveTextContent("ID: 77");
   });
 
-  it.each([
-    [0, "Offline"],
-    [1, "Online"],
-    [2, "In Game"],
-    [3, "In Studio"],
-  ])("presence %i reads %s (only with presence on)", (presence, label) => {
+  // 21/12/2026: presença só local (clientes deste PC). "In Game" quando o cliente
+  // daqui está num jogo; sem cliente aqui não se sabe, e o painel não diz nada.
+  it("reads In Game for an account in game on this PC (only with presence on)", () => {
     const settings = defaultSettings();
     renderPanel(ANN, {
-      presenceByUserId: new Map([[77, presence]]),
+      presenceByUserId: new Map([[77, 2]]),
       settings: { ...settings, General: { ...settings.General, ShowPresence: "true" } },
     });
-    expect(within(panel()).getByText(label)).toBeInTheDocument();
+    expect(within(panel()).getByText("In Game")).toBeInTheDocument();
     cleanup();
-    renderPanel(ANN, { presenceByUserId: new Map([[77, presence]]) });
-    expect(within(panel()).queryByText(label)).not.toBeInTheDocument();
+    renderPanel(ANN, { presenceByUserId: new Map([[77, 2]]) });
+    expect(within(panel()).queryByText("In Game")).not.toBeInTheDocument();
+  });
+
+  it("says nothing about presence for an account with no client on this PC", () => {
+    const settings = defaultSettings();
+    renderPanel(ANN, {
+      presenceByUserId: new Map(),
+      settings: { ...settings, General: { ...settings.General, ShowPresence: "true" } },
+    });
+    for (const label of ["Offline", "Online", "In Game", "In Studio"]) {
+      expect(within(panel()).queryByText(label)).not.toBeInTheDocument();
+    }
   });
 });
 

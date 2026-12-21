@@ -61,17 +61,16 @@ describe("retry-after / rate limit", () => {
 });
 
 describe("nextCheckDelayMs", () => {
-  it("polls every 30 s while there is no error", () => {
-    expect(WAIT_POLL_INTERVAL_MS).toBe(30_000);
+  it("polls every 60 s while there is no error", () => {
+    expect(WAIT_POLL_INTERVAL_MS).toBe(60_000);
     expect(nextCheckDelayMs(0)).toBe(WAIT_POLL_INTERVAL_MS);
   });
 
   it("doubles on consecutive errors up to 5 min", () => {
     const err = "Failed to get presence (status 503)";
-    expect(nextCheckDelayMs(1, err)).toBe(60_000);
-    expect(nextCheckDelayMs(2, err)).toBe(120_000);
-    expect(nextCheckDelayMs(3, err)).toBe(240_000);
-    expect(nextCheckDelayMs(4, err)).toBe(WAIT_ERROR_BACKOFF_MAX_MS);
+    expect(nextCheckDelayMs(1, err)).toBe(120_000);
+    expect(nextCheckDelayMs(2, err)).toBe(240_000);
+    expect(nextCheckDelayMs(3, err)).toBe(WAIT_ERROR_BACKOFF_MAX_MS);
     expect(nextCheckDelayMs(20, err)).toBe(WAIT_ERROR_BACKOFF_MAX_MS);
     expect(WAIT_ERROR_BACKOFF_MAX_MS).toBe(300_000);
   });
@@ -82,7 +81,7 @@ describe("nextCheckDelayMs", () => {
 
   it("Retry-After wins when it asks for longer, never shortens the backoff", () => {
     expect(nextCheckDelayMs(1, "status 429, retry after 600 s")).toBe(600_000);
-    expect(nextCheckDelayMs(3, "status 429, retry after 10 s")).toBe(240_000);
+    expect(nextCheckDelayMs(2, "status 429, retry after 10 s")).toBe(240_000);
   });
 });
 
@@ -107,6 +106,6 @@ describe("planNextCheck", () => {
   it("carries the error backoff", () => {
     expect(
       planNextCheck({ startedAt: 0, now: 0, consecutiveErrors: 2, lastError: "status 503" })
-    ).toEqual({ action: "wait", delayMs: 120_000 });
+    ).toEqual({ action: "wait", delayMs: 240_000 });
   });
 });

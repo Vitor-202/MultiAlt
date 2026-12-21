@@ -28,6 +28,11 @@ describe("actionReport", () => {
     expect(needsLogin("timeout")).toBe(false);
   });
 
+  it("sessão vinculada (9002 com subcode 2) também pede login, com a frase pronta do backend", () => {
+    expect(needsLogin('Request failed (status 401): {"errors":[{"code":9002,"subcode":2,"message":"Unauthorized"}]}')).toBe(true);
+    expect(needsLogin("Roblox ties this session to the device it was created on. Re-login required.")).toBe(true);
+  });
+
   it("separa 'precisa de login' de 'falhou', guardando o motivo", () => {
     expect(failureRow(1, "status 401", "sign in")).toEqual({ userId: 1, outcome: "login", detail: "sign in" });
     expect(failureRow(2, "Too many requests", "sign in")).toEqual({

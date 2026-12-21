@@ -9,8 +9,32 @@ import type { AccountFriends } from "../../types";
  * cujo rate limit é por IP (todas as contas saem do mesmo).
  */
 
-/** Espaço entre as consultas de cada conta, para não tomar 429 da API. */
-export const FRIENDS_REQUEST_DELAY_MS = 1200;
+/**
+ * Espaço entre as consultas de cada conta (era 1,2 s). O backend soma um
+ * sorteio de até 1 s: 2–3 s entre contas. Muitas leituras seguidas do mesmo
+ * IP ajudam o Roblox a ligar as contas (e travá-las).
+ */
+export const FRIENDS_REQUEST_DELAY_MS = 2_000;
+
+/**
+ * No máximo uma rodada inteira a cada 2 min por seleção quando a pessoa volta
+ * à aba: dentro disso, a aba mostra a última lista e não pergunta de novo. O
+ * botão Reload continua perguntando na hora.
+ */
+export const FRIENDS_ROUND_MIN_INTERVAL_MS = 2 * 60_000;
+
+/** Quando terminou a última rodada de cada seleção (chave: a de `friendsCache`). */
+const lastRoundAt = new SessionCache<number>();
+
+/** A rodada que terminou em `finishedAt` ainda vale em `now`? */
+export function friendsRoundIsFresh(finishedAt: number | undefined, now: number): boolean {
+  return finishedAt !== undefined && now - finishedAt < FRIENDS_ROUND_MIN_INTERVAL_MS;
+}
+
+/** A última lista desta seleção é recente o bastante para não perguntar de novo? */
+export function friendsRoundFresh(key: string, now = Date.now()): boolean {
+  return friendsCache.has(key) && friendsRoundIsFresh(lastRoundAt.get(key), now);
+}
 
 /**
  * Última lista de cada seleção de contas (chave: os ids na ordem da seleção).
@@ -51,6 +75,7 @@ export function startOrJoinRun(key: string, ids: number[]): FriendsRun {
   }).then((rows) => {
     const list = rows || [];
     friendsCache.set(key, list);
+    lastRoundAt.set(key, Date.now());
     return list;
   });
   const run: FriendsRun = { requestId, promise, arrived: new Set() };

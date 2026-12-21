@@ -5,7 +5,7 @@ import { AlertTriangle, Loader2, Play, RefreshCw, User, Users } from "lucide-rea
 import { useStore } from "../../store";
 import { accountLabel, hideAccountAvatar } from "../../utils/accountName";
 import { useTr } from "../../i18n/text";
-import { friendAvatarCache, friendsCache, startOrJoinRun, type FriendsRun } from "./friendsData";
+import { friendAvatarCache, friendsCache, friendsRoundFresh, startOrJoinRun, type FriendsRun } from "./friendsData";
 import { JoinByFollowingToggle, useJoinByFollowing } from "./JoinByFollowingToggle";
 import { CardRail } from "../ui/CardRail";
 import { Button } from "../ui/Button";
@@ -147,9 +147,9 @@ export function FriendsTab({ userIds, launchAll, onLaunchStarted, onOpenProfile,
   const [groups, setGroups] = useState<AccountFriends[] | null>(
     () => friendsCache.get(userIdsKey) ?? null
   );
-  // Toda montagem com contas consulta o backend; já nascer "carregando" evita
-  // um quadro com o estado vazio antes do efeito rodar.
-  const [loading, setLoading] = useState(userIds.length > 0);
+  // Montagem com contas consulta o backend (salvo rodada de menos de 2 min);
+  // já nascer "carregando" evita um quadro com o estado vazio antes do efeito.
+  const [loading, setLoading] = useState(() => userIds.length > 0 && !friendsRoundFresh(userIdsKey));
   const [error, setError] = useState<null | string>(null);
   const [progress, setProgress] = useState<FriendsOnlineProgress | null>(null);
   const [joining, setJoining] = useState<number | null>(null);
@@ -228,10 +228,20 @@ export function FriendsTab({ userIds, launchAll, onLaunchStarted, onOpenProfile,
   }, [loadFriendAvatars]);
 
   // Recarrega quando a seleção muda — partindo da última lista dela, se houver.
+  // Voltar à aba com uma rodada de menos de 2 min só mostra a lista: no máximo
+  // uma rodada inteira a cada 2 min (o Reload continua forçando).
   useEffect(() => {
-    setGroups(friendsCache.get(userIdsKey) ?? null);
+    const cached = friendsCache.get(userIdsKey);
+    setGroups(cached ?? null);
+    if (cached && friendsRoundFresh(userIdsKey)) {
+      runRef.current = null;
+      setLoading(false);
+      setProgress(null);
+      void loadFriendAvatars(cached);
+      return;
+    }
     void load();
-  }, [userIdsKey, load]);
+  }, [userIdsKey, load, loadFriendAvatars]);
 
   // Progresso do backend enquanto percorre as contas: a contagem e a entrada
   // da conta que acabou de voltar, que já vai para a tela. `listen` é

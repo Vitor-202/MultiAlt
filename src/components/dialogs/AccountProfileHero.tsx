@@ -103,7 +103,6 @@ export function AccountProfileHero({
   const status = useAccountStatus(account);
   const identity = useGameIdentity(status.placeId, account.UserID);
   const hidden = store.hideUsernames;
-  const showPresence = store.settings?.General?.ShowPresence === "true";
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -123,7 +122,8 @@ export function AccountProfileHero({
   let presence: string;
   if (status.kind === "offline") {
     const seen = lastSeenText(account.LastUse, t);
-    presence = showPresence ? `${t("Offline")} · ${seen}` : t("Last used {{time}}", { time: seen });
+    // Sem cliente aberto aqui não há informação do Roblox: nunca "Offline" (21/12/2026).
+    presence = t("Last used {{time}}", { time: seen });
   } else {
     const word = statusWord(status.kind, account, t);
     presence = status.kind === "ingame" && game ? `${word} · ${game}` : word;

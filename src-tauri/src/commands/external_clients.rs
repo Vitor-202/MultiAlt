@@ -60,7 +60,7 @@ pub(crate) fn start_external_client_scanner(app: tauri::AppHandle) {
             }
             // Era do app o tempo todo (reaberto, ou reaberto pelo instalador do
             // Roblox): fica do app, e a reconexão cuida dele.
-            for (pid, user_id, claim) in adopted.reclaimed {
+            for (pid, user_id, claim, tracker_id) in adopted.reclaimed {
                 let line = match claim {
                     platform::windows::OwnClaim::OpenedBeforeRestart => log_msg!(
                         "Client opened by MultiAlt before it was reopened: still handled by MultiAlt (PID {{pid}})",
@@ -75,6 +75,9 @@ pub(crate) fn start_external_client_scanner(app: tauri::AppHandle) {
                 // O instalador abriu um processo novo: sem isto ele roda sem o
                 // teto de CPU e a prioridade que a conta tinha no launch.
                 if claim == platform::windows::OwnClaim::ReopenedByInstaller {
+                    // O cliente reaberto traz o id do launch que o instalador assumiu: a conta
+                    // passa a guardá-lo (é por ele que o log do cliente é achado depois).
+                    remember_browser_tracker_id(app.state::<AccountStore>().inner(), user_id, &tracker_id);
                     let settings = app.state::<SettingsStore>();
                     apply_profile_to_reclaimed_client(Some(&app), settings.inner(), user_id, pid).await;
                 }

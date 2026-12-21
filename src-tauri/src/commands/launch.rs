@@ -1984,14 +1984,14 @@ async fn launch_roblox_windows(
     }
     let mut actual_job = resolved_launch.job_id.clone();
     if should_shuffle_server(shuffle_job_requested(shuffle_job), follow_user, &actual_job) {
-        if let Some(job) = pick_shuffled_public_job(state.inner(), user_id, place_id).await {
+        if let Some(job) = pick_shuffled_public_job(place_id).await {
             actual_job = job;
         }
         // Sem servidor com vaga: segue com o Job vazio (servidor público qualquer).
     }
     resolved_launch.job_id = actual_job.clone();
 
-    let browser_tracker_id = get_or_create_browser_tracker_id(&state, user_id)?;
+    let browser_tracker_id = account_browser_tracker_id(&state, user_id);
     emit_launch_log(&app, user_id, "info", "auth", "Requesting authentication ticket...");
     let ticket_result = if allow_session_refresh {
         run_with_session_retry(&state, user_id, |cookie| async move {
@@ -2047,17 +2047,25 @@ async fn launch_roblox_windows(
             return Err(e);
         }
     };
-    let private_join = if allow_session_refresh {
+    let private_join_result = if allow_session_refresh {
         run_with_session_retry(&state, user_id, |cookie| {
             let target = resolved_launch.clone();
             async move { resolve_private_join(&cookie, place_id, &target).await }
         })
-        .await?
+        .await
     } else {
         read_without_refresh(state.inner(), user_id, move |cookie| async move {
             resolve_private_join(&cookie, place_id, &resolved_launch).await
         })
-        .await?
+        .await
+    };
+    // Sessão morta ao ler o servidor privado: a lista também ganha o ponto vermelho.
+    let private_join = match private_join_result {
+        Ok(join) => join,
+        Err(e) => {
+            mark_account_session_dead(state.inner(), &app, user_id, &e);
+            return Err(e);
+        }
     };
     if private_join.use_private_join {
         emit_launch_log(&app, user_id, "info", "target", "Target resolved: private/VIP server");
@@ -2131,7 +2139,7 @@ async fn launch_roblox_windows(
 
     let detected_pid = wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(pid_wait_secs)).await;
     // Ideia 41: o instalador do Roblox assumiu este launch? Só avisa.
-    warn_if_installer_took_over(&app, user_id, detected_pid);
+    warn_if_installer_took_over(&app, user_id, detected_pid, &browser_tracker_id);
     if detected_pid.is_none() && !isolation_will_wipe_install {
         emit_launch_log(&app, user_id, "warn", "pid", "PID not detected in the expected time");
         tracker.clear_pending_launch(pending_launch);
@@ -2161,6 +2169,7 @@ async fn launch_roblox_windows(
                 private: private_join.use_private_join,
             },
         );
+        remember_browser_tracker_id(&state, user_id, &browser_tracker_id);
         tracker.track_with_version(user_id, pid, browser_tracker_id, resolved_version_id.to_owned());
         // Gravação "After launch" (commands/recordings.rs): todo launch arma,
         // menos o relançamento da reconexão, que arma a vaga dele.
@@ -2355,12 +2364,12 @@ async fn launch_roblox_other(
         }
         let mut actual_job = resolved_launch.job_id.clone();
         if should_shuffle_server(shuffle_job_requested(shuffle_job), follow_user, &actual_job) {
-            if let Some(job) = pick_shuffled_public_job(state.inner(), user_id, place_id).await {
+            if let Some(job) = pick_shuffled_public_job(place_id).await {
                 actual_job = job;
             }
         }
         resolved_launch.job_id = actual_job.clone();
-        let browser_tracker_id = get_or_create_browser_tracker_id(&state, user_id)?;
+        let browser_tracker_id = account_browser_tracker_id(&state, user_id);
 
         let ticket = run_with_session_retry(&state, user_id, |cookie| async move {
             api::auth::get_auth_ticket(&cookie).await
@@ -2374,7 +2383,11 @@ async fn launch_roblox_other(
             let target = resolved_launch.clone();
             async move { resolve_private_join(&cookie, place_id, &target).await }
         })
-        .await?;
+        .await
+        .map_err(|e| {
+            mark_account_session_dead(state.inner(), &app, user_id, &e);
+            e
+        })?;
 
         let pids_before = macos::get_roblox_pids();
         if old_join_wanted {
@@ -2406,6 +2419,7 @@ async fn launch_roblox_other(
         }
 
         if let Some(pid) = wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(12)).await {
+            remember_browser_tracker_id(&state, user_id, &browser_tracker_id);
             tracker.track(user_id, pid, browser_tracker_id);
             sequence.mark(user_id, LaunchQueueState::Done, None);
         } else {
@@ -2918,7 +2932,7 @@ async fn run_launch_queue_windows(
         // escolhe o seu, então o lote se espalha em vez de empilhar todo mundo
         // no mesmo servidor.
         if should_shuffle_server(request.shuffle_job, follow_user, &resolved_launch.job_id) {
-            if let Some(job) = pick_shuffled_public_job(state.inner(), uid, acct_place).await {
+            if let Some(job) = pick_shuffled_public_job(acct_place).await {
                 emit_launch_log(
                     app,
                     uid,
@@ -2974,13 +2988,7 @@ async fn run_launch_queue_windows(
             }
         }
 
-        let browser_tracker_id = match get_or_create_browser_tracker_id(&state, uid) {
-            Ok(value) => value,
-            Err(err) => {
-                sequence.abort(Some(uid), &err);
-                return Err(err);
-            }
-        };
+        let browser_tracker_id = account_browser_tracker_id(&state, uid);
         emit_launch_log(app, uid, "info", "auth", "Requesting authentication ticket...");
         // A volta depois de um 429 nunca renova a sessão (o refresh derruba
         // as outras sessões da conta).
@@ -3047,6 +3055,7 @@ async fn run_launch_queue_windows(
         let private_join = match private_join_result {
             Ok(value) => value,
             Err(err) => {
+                mark_account_session_dead(state.inner(), app, uid, &err);
                 sequence.mark(uid, LaunchQueueState::Failed, Some(err));
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 continue;
@@ -3131,7 +3140,7 @@ async fn run_launch_queue_windows(
         let acct_detected_pid =
             wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(acct_pid_wait_secs)).await;
         // Ideia 41: o instalador do Roblox assumiu este launch? Só avisa.
-        warn_if_installer_took_over(app, uid, acct_detected_pid);
+        warn_if_installer_took_over(app, uid, acct_detected_pid, &browser_tracker_id);
         if acct_detected_pid.is_none() && !acct_isolation_wipes_install {
             emit_launch_log(app, uid, "warn", "pid", "PID not detected in the expected time");
             tracker.clear_pending_launch(pending_launch);
@@ -3156,6 +3165,7 @@ async fn run_launch_queue_windows(
                     private: private_join.use_private_join,
                 },
             );
+            remember_browser_tracker_id(&state, uid, &browser_tracker_id);
             tracker.track_with_version(uid, pid, browser_tracker_id, acct_version_id.clone());
             // Gravação "After launch" (commands/recordings.rs): lote e preset.
             arm_recording_after_launch(uid, chrono::Utc::now().timestamp_millis());
@@ -3385,7 +3395,7 @@ async fn run_launch_queue_macos(
         // Sorteio por conta (ver o caminho Windows): cada conta escolhe o
         // seu servidor público, não o mesmo para todas.
         if should_shuffle_server(request.shuffle_job, follow_user, &resolved_launch.job_id) {
-            if let Some(job) = pick_shuffled_public_job(state.inner(), uid, acct_place).await {
+            if let Some(job) = pick_shuffled_public_job(acct_place).await {
                 resolved_launch.job_id = job;
             }
         }
@@ -3426,13 +3436,7 @@ async fn run_launch_queue_macos(
             tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
         }
 
-        let browser_tracker_id = match get_or_create_browser_tracker_id(&state, uid) {
-            Ok(value) => value,
-            Err(err) => {
-                sequence.abort(Some(uid), &err);
-                return Err(err);
-            }
-        };
+        let browser_tracker_id = account_browser_tracker_id(&state, uid);
         let ticket = match run_with_session_retry(state.inner(), uid, |cookie| async move {
             api::auth::get_auth_ticket(&cookie).await
         })
@@ -3453,6 +3457,7 @@ async fn run_launch_queue_macos(
         {
             Ok(value) => value,
             Err(err) => {
+                mark_account_session_dead(state.inner(), &app, uid, &err);
                 sequence.mark(uid, LaunchQueueState::Failed, Some(err));
                 continue;
             }
@@ -3500,6 +3505,7 @@ async fn run_launch_queue_macos(
 
         let pid = wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(12)).await;
         if let Some(pid) = pid {
+            remember_browser_tracker_id(&state, uid, &browser_tracker_id);
             tracker.track(uid, pid, browser_tracker_id);
             sequence.mark(uid, LaunchQueueState::Done, None);
         } else {

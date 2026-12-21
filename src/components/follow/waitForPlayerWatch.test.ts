@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 describe("waitForPlayerWatch", () => {
-  it("checks every 30 s while the player is offline and launches once when they join", async () => {
+  it("checks every 60 s while the player is offline and launches once when they join", async () => {
     let type = 0;
     setInvokeHandler((cmd) =>
       cmd === "get_presence" ? [{ userId: 42, userPresenceType: type, rootPlaceId: 999, placeId: 111, gameId: null }] : undefined
@@ -49,6 +49,7 @@ describe("waitForPlayerWatch", () => {
     expect(presenceCalls()).toBe(0);
     await vi.advanceTimersByTimeAsync(WAIT_POLL_INTERVAL_MS);
     expect(presenceCalls()).toBe(1);
+    // Sem cookie: a espera não liga nenhuma conta à consulta.
     expect(invokeMock).toHaveBeenCalledWith("get_presence", { userIds: [42] });
     expect(getWaitWatch()?.phase).toBe("watching");
 
@@ -112,13 +113,13 @@ describe("waitForPlayerWatch", () => {
     await vi.advanceTimersByTimeAsync(WAIT_POLL_INTERVAL_MS);
     expect(presenceCalls()).toBe(1);
     expect(getWaitWatch()?.lastError).toContain("503");
-    // 1º erro: 60 s.
-    await vi.advanceTimersByTimeAsync(59_000);
+    // 1º erro: 120 s.
+    await vi.advanceTimersByTimeAsync(119_000);
     expect(presenceCalls()).toBe(1);
     fail = "Failed to get presence (status 429, retry after 400 s)";
     await vi.advanceTimersByTimeAsync(1_000);
     expect(presenceCalls()).toBe(2);
-    // Retry-After de 400 s vence o backoff de 120 s.
+    // Retry-After de 400 s vence o backoff de 240 s.
     await vi.advanceTimersByTimeAsync(399_000);
     expect(presenceCalls()).toBe(2);
     fail = "Failed to get presence (status 429)";
@@ -208,6 +209,37 @@ describe("waitForPlayerWatch", () => {
     unmount();
     expect(notify).not.toHaveBeenCalled();
     vi.useFakeTimers();
+  });
+
+  // O Roblox responde 401 ("Authentication token is missing") à presença sem cookie: a espera
+  // não pode ser anônima. Uma leitura por volta, de uma conta só, a cada 60 s.
+  it("exact server: one signed read per round gives the server, never an anonymous one", async () => {
+    setInvokeHandler((cmd) => {
+      if (cmd !== "get_presence") return undefined;
+      return [{ userId: 42, userPresenceType: 2, rootPlaceId: 999, placeId: 111, gameId: "job-x" }];
+    });
+    const host = makeHost(false);
+    setWaitHost(host);
+    startWaitForPlayer({ targetUserId: 42, name: "B", userIds: [1] });
+
+    await vi.advanceTimersByTimeAsync(WAIT_POLL_INTERVAL_MS);
+    const calls = invokeMock.mock.calls.filter((call) => call[0] === "get_presence").map((call) => call[1]);
+    expect(calls).toEqual([{ userIds: [42] }]);
+    expect(host.launch).toHaveBeenCalledWith(expect.objectContaining({ targetUserId: 42 }), {
+      joinable: true,
+      placeId: 111,
+      jobId: "job-x",
+      follow: false,
+    });
+  });
+
+  it("while the player is offline it asks once per round and never anonymously", async () => {
+    setInvokeHandler(() => [{ userId: 42, userPresenceType: 0 }]);
+    setWaitHost(makeHost(false));
+    startWaitForPlayer({ targetUserId: 42, name: "B", userIds: [1] });
+    await vi.advanceTimersByTimeAsync(WAIT_POLL_INTERVAL_MS * 3);
+    const calls = invokeMock.mock.calls.filter((call) => call[0] === "get_presence").map((call) => call[1]);
+    expect(calls).toEqual([0, 1, 2].map(() => ({ userIds: [42] })));
   });
 
   it("a new watch replaces the previous one", async () => {

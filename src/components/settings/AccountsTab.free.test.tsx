@@ -36,7 +36,7 @@ describe("Settings › Accounts in the free build", () => {
     const toggle = await screen.findByRole("switch", { name: "Check sessions on their own" });
     expect(toggle).toHaveAttribute("aria-checked", "true");
     expect(toggle).not.toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("textbox", { name: "Session check interval" })).toHaveValue("720");
+    expect(screen.getByRole("textbox", { name: "Session check interval" })).toHaveValue("10080");
     expect(screen.queryByTestId("pro-locked-setting-session_watch")).toBeNull();
     expect(document.querySelector('[data-pro-locked="session_watch"]')).toBeNull();
     expect(screen.getByRole("switch", { name: "Show Presence" })).toBeInTheDocument();

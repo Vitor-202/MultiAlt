@@ -63,8 +63,9 @@ function requestReport(userId: number, fresh: boolean): Promise<AccountReport> {
  * geral da conta. Um botão roda ao mesmo tempo, só lendo, tudo o que o app sabe
  * conferir (`check_account_report`); o cartão mostra o veredito em cima e uma
  * linha por conferência, com o caminho quando há algo a fazer. O último
- * relatório fica no backend com a hora; abrir o painel de uma conta nunca
- * conferida nesta sessão confere uma vez sozinho (como o Account status fazia).
+ * relatório fica no backend com a hora. Abrir o painel de uma conta nunca
+ * conferida nesta sessão NÃO confere sozinho desde 21/12/2026 (pedir o mínimo
+ * à Roblox): mostra "Not checked yet" e espera o botão.
  */
 export function AccountReportCard({ account }: { account: Account }) {
   const confirm = useConfirm();
@@ -107,7 +108,11 @@ export function AccountReportCard({ account }: { account: Account }) {
           setReport(cached);
           publishAccountReport(cached);
         }
-        else void run(false, () => current);
+        // Sem relatório guardado não confere sozinho (21/12/2026): eram 12
+        // leituras com o cookie só por selecionar a conta. Só junta-se a uma
+        // conferência que o usuário já pediu e ainda está rodando (painel que
+        // remontou no meio).
+        else if (inflight.has(userId)) void run(false, () => current);
       })
       .catch((e) => {
         if (current) setError(String(e));

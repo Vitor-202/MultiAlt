@@ -188,11 +188,15 @@ export function readOpenState(value: unknown): RobloxWebOpenState {
   };
 }
 
-/** `Webview.Preload` no INI (sem a chave = ligado). Espelho de `preload_enabled`. */
+/**
+ * `Webview.Preload` no INI: só `true` liga (sem a chave = desligado, desde
+ * 21/12/2026, para não abrir uma sessão web com o cookie a cada troca de
+ * conta). Espelho de `preload_enabled`.
+ */
 export const PRELOAD_SECTION = "Webview";
 export const PRELOAD_KEY = "Preload";
 export function preloadEnabled(settings: Record<string, Record<string, string>> | null | undefined): boolean {
-  return (settings?.[PRELOAD_SECTION]?.[PRELOAD_KEY] ?? "").trim().toLowerCase() !== "false";
+  return (settings?.[PRELOAD_SECTION]?.[PRELOAD_KEY] ?? "").trim().toLowerCase() === "true";
 }
 
 /** `Webview.DarkMode` (sem a chave = escuro). Espelho de `dark_mode_enabled`. */

@@ -225,7 +225,7 @@ fn actions_renew_at_most_through_the_retry_helper() {
         .lines()
         .filter(|l| l.contains("refresh_account_session(") && !l.trim_start().starts_with("async fn") && !l.trim_start().starts_with("//"))
         .collect();
-    assert_eq!(callers.len(), 2, "run_with_session_retry and refresh_cookie only: {callers:#?}");
+    assert_eq!(callers.len(), 1, "only the explicit refresh_cookie renews: {callers:#?}");
 }
 
 #[test]

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { makeAccount } from "../test-utils/renderWithStore";
 import type { AutoReconnectEntry, ClosedClient } from "../types";
 import type { AccountLiveState } from "./accountLiveState";
-import { accountStatus, decidePlay, groupStatusCounts, type PlayInputs } from "./accountStatus";
+import { accountStatus, decidePlay, groupStatusCounts, localPresence, type PlayInputs } from "./accountStatus";
+import type { ClientHealth } from "../types";
 
 const NONE: AccountLiveState = { state: "none", placeId: null, sinceMs: null };
 const live = (state: AccountLiveState["state"], placeId: number | null = null, sinceMs: number | null = null) => ({
@@ -163,5 +164,30 @@ describe("decidePlay — what the account's Play does", () => {
   it("no game known: opens Choose Game", () => {
     expect(play().kind).toBe("choose");
     expect(play({ lastPlaceId: 0 }).kind).toBe("choose");
+  });
+});
+
+// 21/12/2026: a presença das contas da pessoa não é mais lida do Roblox (o
+// "Account locked" vinha das chamadas que ligam as contas). Sai só do que roda
+// neste PC: cliente acompanhado pelo app e o log dizendo que está num jogo.
+describe("localPresence", () => {
+  const health = (patch: Partial<ClientHealth> = {}): ClientHealth => ({ pid: 1, logFound: true, drop: null, ...patch });
+
+  it("marks in game (2) only the accounts whose local client is in a game", () => {
+    const map = localPresence(
+      new Set([1, 2, 3, 4, 5]),
+      new Map([
+        [1, health({ inGame: true })],
+        [2, health({ inGame: false })],
+        [3, health({ inGame: true, notResponding: true })],
+        [4, health({ inGame: true, drop: { kind: "disconnected", reason: null, code: null, message: null, sinceMs: 1 } })],
+      ])
+    );
+    expect([...map]).toEqual([[1, 2]]);
+  });
+
+  it("has no entry for an account without a client on this PC, even with a stale health row", () => {
+    const map = localPresence(new Set<number>(), new Map([[9, health({ inGame: true })]]));
+    expect(map.size).toBe(0);
   });
 });

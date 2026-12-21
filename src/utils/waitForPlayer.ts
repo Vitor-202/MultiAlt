@@ -7,8 +7,11 @@
  * em `components/follow/waitForPlayerWatch.ts`.
  */
 
-/** Intervalo entre consultas enquanto o jogador não está em jogo. */
-export const WAIT_POLL_INTERVAL_MS = 30_000;
+/**
+ * Intervalo entre consultas enquanto o jogador não está em jogo. 60 s (era
+ * 30 s): menos chamadas ao Roblox saindo do mesmo IP das contas.
+ */
+export const WAIT_POLL_INTERVAL_MS = 60_000;
 /** Teto da espera depois de erro (inclusive 429 sem `Retry-After`). */
 export const WAIT_ERROR_BACKOFF_MAX_MS = 5 * 60_000;
 /** Depois disto a espera desiste sozinha. */

@@ -196,7 +196,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "RAM",
@@ -490,7 +495,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "minutes",
@@ -762,7 +772,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "Fluid Warp",
@@ -997,7 +1012,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "RAM",
@@ -1240,7 +1260,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "RAM",
@@ -1522,7 +1547,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "Fluid Warp",
@@ -1759,7 +1789,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "Fluid Warp",
@@ -1993,7 +2028,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "RAM",
@@ -2232,7 +2272,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "RAM",
@@ -2478,7 +2523,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "RAM",
@@ -2771,7 +2821,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "Alert",
@@ -3027,7 +3082,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "Fluid Warp",
@@ -3267,7 +3327,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "RAM",
@@ -3512,7 +3577,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "RAM",
@@ -3751,7 +3821,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "RAM",
@@ -3999,7 +4074,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "Auto clicker",
@@ -4090,7 +4170,6 @@
    "Memory Priority",
    "Memory Threshold",
    "Port",
-   "Presence Refresh",
    "Priority Class",
    "Process Behavior",
    "Read Interval",
@@ -4585,7 +4664,12 @@
    "Not available right now",
    "The relay is not available right now, so this PC accepts only the same Wi-Fi until it is back.",
    "Any network is not available right now: the server has no relay. Same Wi-Fi only keeps working.",
-   "Could not check the relay. Check this PC's internet connection and try again."
+   "Could not check the relay. Check this PC's internet connection and try again.",
+   "Check {{count}} more account(s)",
+   "One join check per account, at most 5 per click.",
+   "Left for the next click: click Refresh cookies again",
+   "{{count}} account(s) were left for the next click (at most {{max}} per click).",
+   "A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
   ],
   "identicalToEnglish": [
    "Fluid Warp",

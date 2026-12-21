@@ -1,8 +1,29 @@
 // Launch do cliente do Roblox no Windows: a URL do protocolo, o old join, e a
 // build que cada um abre (canal × build). Regras em docs/features/launch.md.
 
-/// Base da URL do PlaceLauncher, para onde o cliente vai ao entrar.
-const PLACE_LAUNCHER_BASE: &str = "https://assetgame.roblox.com/game/PlaceLauncher.ashx?";
+/// Base da URL do PlaceLauncher, para onde o cliente vai ao entrar: a do site
+/// (`www`), a mesma que a página do jogo usa. Até 20/12/2026 era a do
+/// `assetgame`, que outros gerenciadores abandonaram em 11/2026.
+const PLACE_LAUNCHER_BASE: &str = "https://www.roblox.com/Game/PlaceLauncher.ashx?";
+
+/// O id da tentativa de entrada (`joinAttemptId`): um UUID v4 **novo a cada
+/// launch**, como o site gera um por clique em Play. Nunca falha: sem o sorteio
+/// do sistema, cai num sorteio do processo (um id enfeite não pode impedir de jogar).
+fn new_join_attempt_id() -> String {
+    let mut bytes = [0u8; 16];
+    if getrandom::fill(&mut bytes).is_err() {
+        use std::hash::{BuildHasher, Hasher};
+        for chunk in bytes.chunks_mut(8) {
+            let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+            hasher.write_u128(SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default());
+            chunk.copy_from_slice(&hasher.finish().to_le_bytes()[..chunk.len()]);
+        }
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
+}
 
 /// A URL do PlaceLauncher de um launch (o destino do cliente), com a launch
 /// data no fim quando houver. Primeiro o que vale: servidor privado/VIP,
@@ -52,6 +73,9 @@ fn place_launcher_url(
     if !launch_data.is_empty() {
         query.push(format!("launchData={}", urlencoding::encode(launch_data)));
     }
+    // Como o clique em Play do site: uma tentativa nova por launch e de onde ela veio.
+    query.push(format!("joinAttemptId={}", new_join_attempt_id()));
+    query.push("joinAttemptOrigin=PlayButton".into());
     format!("{PLACE_LAUNCHER_BASE}{}", query.join("&"))
 }
 
@@ -1464,6 +1488,59 @@ mod launch_url_tests {
             link_code,
             is_teleport,
         )
+    }
+
+    // ---- 20/12/2026: a URL do launch é a do site -------------------------------
+
+    fn query_value(url: &str, name: &str) -> Option<String> {
+        let query = url.split_once('?')?.1;
+        query
+            .split('&')
+            .find_map(|pair| pair.strip_prefix(&format!("{name}=")).map(str::to_string))
+    }
+
+    fn looks_like_uuid_v4(text: &str) -> bool {
+        let parts: Vec<&str> = text.split('-').collect();
+        parts.iter().map(|p| p.len()).collect::<Vec<_>>() == [8, 4, 4, 4, 12]
+            && text.chars().all(|c| c == '-' || c.is_ascii_hexdigit())
+            && parts[2].starts_with('4')
+            && parts[3].starts_with(['8', '9', 'a', 'b', 'A', 'B'])
+    }
+
+    #[test]
+    fn the_launch_goes_through_the_site_place_launcher_with_a_fresh_join_attempt() {
+        // Mesmo endereço e mesmos parâmetros que a página do jogo usa; o id da
+        // tentativa é novo a cada launch (o site gera um por clique em Play).
+        for (job, follow, vip) in [("", false, false), ("job-abc", false, false), ("", true, false), ("", false, true)] {
+            let first = place_launcher_url(&build(job, "", follow, vip, "ac", "lc", false));
+            let second = place_launcher_url(&build(job, "", follow, vip, "ac", "lc", false));
+            assert!(
+                first.starts_with("https://www.roblox.com/Game/PlaceLauncher.ashx?"),
+                "unexpected host: {first}"
+            );
+            let id = query_value(&first, "joinAttemptId").expect("joinAttemptId");
+            assert!(looks_like_uuid_v4(&id), "not a v4 UUID: {id}");
+            assert_ne!(Some(id), query_value(&second, "joinAttemptId"), "one id per launch");
+            assert_eq!(query_value(&first, "joinAttemptOrigin").as_deref(), Some("PlayButton"));
+        }
+    }
+
+    #[test]
+    fn the_url_carries_the_tracker_it_is_given_and_the_channel_stays_empty() {
+        // A URL leva o browserTrackerId que recebe (o da conta, fixo desde
+        // 22/12/2026) e o app não mexe no canal.
+        let a = build("", "", false, false, "", "", false);
+        let b = build("", "", false, false, "", "", false);
+        assert!(a.contains("+browsertrackerid:123456789012+") && b.contains("+browsertrackerid:123456789012+"));
+        assert!(place_launcher_url(&a).contains("browserTrackerId=123456789012"));
+        assert!(a.ends_with("+channel:+LaunchExp:InApp") && b.ends_with("+channel:+LaunchExp:InApp"));
+    }
+
+    #[test]
+    fn new_join_attempt_ids_are_unique_v4_uuids() {
+        let ids: std::collections::HashSet<String> = (0..200).map(|_| new_join_attempt_id()).collect();
+        assert_eq!(ids.len(), 200);
+        assert!(ids.iter().all(|id| looks_like_uuid_v4(id)));
     }
 
     // ---- canal de produção: o app lê o canal, nunca o fixa --------------------

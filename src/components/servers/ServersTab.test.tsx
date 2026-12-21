@@ -495,6 +495,42 @@ describe("ServersTab — região", () => {
     expect(args.placeId).toBe(606849621);
   });
 
+  /**
+   * Pedir o mínimo à Roblox (21/12/2026): cada conta perguntada é um join com
+   * o cookie dela. Um clique pergunta no máximo 5 outras contas; o resto fica
+   * para um botão explícito, 5 de novo por clique.
+   */
+  it("pergunta no máximo 5 outras contas por clique e oferece as que faltam", async () => {
+    const user = userEvent.setup();
+    const extra = [1003, 1004, 1005, 1006, 1007, 1008].map((id) =>
+      makeAccount({ UserID: id, Username: `conta${id}` })
+    );
+    renderTab([row({ id: "job-a" })], { accounts: [ACCOUNT_A, ACCOUNT_B, ...extra] }, [ACCOUNT_A, ACCOUNT_B, ...extra]);
+    await screen.findByText("job-a");
+
+    setInvokeMap({
+      start_server_scan: SCAN_ID,
+      get_server_regions: [region("job-a", "BR", "São Paulo")],
+      check_place_access: (args: Record<string, unknown> | undefined) =>
+        ((args?.userIds ?? []) as number[]).map((userId) => ({ userId, denied: false, error: null })),
+    });
+    await user.click(screen.getByRole("button", { name: /Check servers/i }));
+
+    await waitFor(() => expect(callsFor("check_place_access")).toHaveLength(1));
+    const first = (callsFor("check_place_access")[0][1] ?? {}) as Record<string, unknown>;
+    expect(first.userIds).toEqual([1002, 1003, 1004, 1005, 1006]);
+
+    // As que faltam só com outro clique, e nunca sozinhas.
+    const more = await screen.findByRole("button", { name: "Check 2 more account(s)" });
+    expect(callsFor("check_place_access")).toHaveLength(1);
+    await user.click(more);
+    await waitFor(() => expect(callsFor("check_place_access")).toHaveLength(2));
+    const second = (callsFor("check_place_access")[1][1] ?? {}) as Record<string, unknown>;
+    expect(second.userIds).toEqual([1007, 1008]);
+    expect(second.jobId).toBe("job-a");
+    await waitFor(() => expect(screen.queryByRole("button", { name: /more account/ })).toBeNull());
+  });
+
   it("avisa quando nenhuma conta selecionada entra neste place", async () => {
     const user = userEvent.setup();
     renderTab([row({ id: "job-negado" })]);
@@ -898,24 +934,33 @@ describe("ServersTab — cache ao trocar de aba", () => {
     return renderServers("606849621");
   }
 
-  it("mostra a lista guardada já no primeiro desenho, com o indicador de atualização", async () => {
+  /**
+   * Pedir o mínimo à Roblox (21/12/2026): voltar para a aba mostra a última
+   * lista e NÃO varre de novo; só o Refresh varre.
+   */
+  it("mostra a lista guardada já no primeiro desenho, sem varrer de novo", async () => {
     const first = renderTab([row({ id: "job-antigo", playing: 5 })]);
     await screen.findByText("job-antigo");
+    expect(callsFor("start_server_scan")).toHaveLength(1);
     first.unmount();
 
     renderCached();
     expect(screen.getByText("job-antigo")).toBeInTheDocument();
-    expect(screen.getByTestId("servers-updating")).toBeInTheDocument();
-    await waitFor(() => expect(callsFor("start_server_scan")).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(callsFor("start_server_scan")).toHaveLength(1);
+    expect(screen.queryByTestId("servers-updating")).not.toBeInTheDocument();
   });
 
-  it("não troca a lista guardada por uma página parcial da varredura nova", async () => {
+  it("o Refresh sobre a lista guardada a mantém até a nova terminar", async () => {
+    const user = userEvent.setup();
     const first = renderTab([row({ id: "job-antigo", playing: 5 })]);
     await screen.findByText("job-antigo");
     first.unmount();
 
     renderCached();
+    await user.click(screen.getByRole("button", { name: /Refresh/i }));
     await waitFor(() => expect(callsFor("start_server_scan")).toHaveLength(2));
+    expect(screen.getByTestId("servers-updating")).toBeInTheDocument();
     act(() => emitScan([row({ id: "job-parcial" })], { done: false }));
 
     expect(screen.getByText("job-antigo")).toBeInTheDocument();
@@ -943,6 +988,7 @@ describe("ServersTab — cache ao trocar de aba", () => {
     // A região custou uma chamada de join por servidor: volta junto.
     expect(screen.getByText("São Paulo, BR")).toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: /Refresh/i }));
     await waitFor(() => expect(callsFor("start_server_scan")).toHaveLength(2));
     act(() => emitScan([row({ id: "job-a" }), row({ id: "job-c" })], { done: true }));
     expect(await screen.findByText("job-c")).toBeInTheDocument();

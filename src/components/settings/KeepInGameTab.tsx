@@ -93,7 +93,7 @@ export function KeepInGameTab({ s }: { s: UseSettingsReturn }) {
             checked={s.get("General", "ReconnectPresenceCheck", "true") !== "false"}
             onChange={(v) => s.setBool("General", "ReconnectPresenceCheck", v)}
             label="Double-check with Roblox that accounts are still in the game"
-            description="A safety net for drops the Roblox log does not show. Every 30 seconds MultiAlt asks Roblox whether each account with reconnect on is really in a game. After three answers in a row saying it is not, the account is reconnected."
+            description="A safety net for clients whose Roblox log cannot be read. Every few minutes MultiAlt asks Roblox about that account alone, with its own sign-in. After three answers in a row saying it is not in a game, the account is reconnected."
           />
           {/* commands/memory_growth.rs (ideia 56): desligado por padrão. Só
               contas com a reconexão ligada (é ela que traz de volta), uma de
