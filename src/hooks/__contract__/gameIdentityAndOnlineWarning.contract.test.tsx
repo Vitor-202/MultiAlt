@@ -13,7 +13,7 @@ vi.mock("@tauri-apps/api/event", async () => (await import("../../test-utils/tau
 vi.mock("../usePrompt", async () => (await import("../../test-utils/promptMocks")).promptModuleMock());
 
 import { clearGameIdentityCache, loadGameIdentity, useGameIdentity } from "../useGameIdentity";
-import { dropWebviewPresence, presenceLabelKey, useJoinOnlineWarning } from "../useJoinOnlineWarning";
+import { presenceLabelKey, useJoinOnlineWarning } from "../useJoinOnlineWarning";
 import { defaultSettings, makeAccount, setStore } from "../../test-utils/renderWithStore";
 import { invokeMock, resetTauriMocks, setInvokeHandler, type InvokeArgs } from "../../test-utils/tauriMocks";
 import { confirmWithOptOutMock, promptAnswers, resetPromptMocks } from "../../test-utils/promptMocks";
@@ -119,11 +119,8 @@ describe("useJoinOnlineWarning", () => {
     return { confirmJoin: result.current, store };
   }
 
-  it("maps presence types to catalog keys and drops the website presence the Webview caused", () => {
+  it("maps presence types to catalog keys", () => {
     expect([0, 1, 2, 3, 9].map(presenceLabelKey)).toEqual(["Offline", "Online", "In Game", "In Studio", "Offline"]);
-    const map = new Map([[1, 1], [2, 2], [3, 1]]);
-    dropWebviewPresence(map, [1, 2]);
-    expect([...map.entries()]).toEqual([[2, 2], [3, 1]]);
   });
 
   it("lets the join through without asking when there is nothing to check or the warning is off", async () => {
@@ -132,56 +129,35 @@ describe("useJoinOnlineWarning", () => {
     expect(invokeMock).not.toHaveBeenCalled();
   });
 
-  it("checks presence in chunks of 100 and lets offline accounts through", async () => {
-    extra = (cmd) => (cmd === "get_presence" ? [] : undefined);
+  it("never asks Roblox (3.3.1): no account known to be playing here means no question and no request", async () => {
     const ids = Array.from({ length: 150 }, (_, i) => i + 1);
     await expect(warn().confirmJoin([...ids, 1])).resolves.toBe(true);
-    expect(calls("get_presence").map((c) => (c.userIds as number[]).length)).toEqual([100, 50]);
+    expect(calls("get_presence")).toHaveLength(0);
     expect(confirmWithOptOutMock).not.toHaveBeenCalled();
   });
 
-  it("asks about an account already in game, reading snake_case rows too", async () => {
-    extra = (cmd) => (cmd === "get_presence" ? [{ user_id: 1, user_presence_type: 2 }] : undefined);
+  it("asks about an account this PC knows is in a game", async () => {
     promptAnswers.confirmWithOptOut = { confirmed: false, dontShowAgain: false };
-    await expect(warn().confirmJoin([1])).resolves.toBe(false);
+    await expect(warn().confirmJoin([1], [1])).resolves.toBe(false);
     expect(confirmWithOptOutMock).toHaveBeenCalledWith(
       "alpha is currently In Game. Joining can disconnect its existing Roblox session. Continue anyway?",
       { confirmLabel: "Join Anyway", cancelLabel: "Cancel", optOutLabel: "Don't show this warning again" }
     );
+    expect(calls("get_presence")).toHaveLength(0);
   });
 
-  it("lists several online accounts in one question", async () => {
-    extra = (cmd) =>
-      cmd === "get_presence"
-        ? [
-            { userId: 1, userPresenceType: 1 },
-            { userId: 2, userPresenceType: 3 },
-          ]
-        : undefined;
+  it("lists several accounts the app knows are playing in one question", async () => {
     promptAnswers.confirmWithOptOut = { confirmed: true, dontShowAgain: false };
-    await expect(warn().confirmJoin([1, 2])).resolves.toBe(true);
+    await expect(warn().confirmJoin([1, 2], [1, 2])).resolves.toBe(true);
     expect(confirmWithOptOutMock.mock.calls[0][0]).toBe(
-      "2 selected accounts are already online: alpha (Online), bravo (In Studio). Joining can disconnect their existing Roblox sessions. Continue anyway?"
+      "2 selected accounts are already online: alpha (In Game), bravo (In Game). Joining can disconnect their existing Roblox sessions. Continue anyway?"
     );
   });
 
-  it("treats a failed presence check as clear unless the app knows the account is playing", async () => {
-    extra = (cmd) => {
-      if (cmd === "get_presence") throw new Error("down");
-      return undefined;
-    };
-    await expect(warn().confirmJoin([1])).resolves.toBe(true);
-    expect(confirmWithOptOutMock).not.toHaveBeenCalled();
-    promptAnswers.confirmWithOptOut = { confirmed: false, dontShowAgain: false };
-    await expect(warn().confirmJoin([1, 2], [2])).resolves.toBe(false);
-    expect(confirmWithOptOutMock.mock.calls[0][0]).toContain("bravo is currently In Game.");
-  });
-
   it("turns the warning off for good when asked", async () => {
-    extra = (cmd) => (cmd === "get_presence" ? [{ userId: 1, userPresenceType: 2 }] : undefined);
     promptAnswers.confirmWithOptOut = { confirmed: true, dontShowAgain: true };
     const { confirmJoin, store } = warn();
-    await expect(confirmJoin([1])).resolves.toBe(true);
+    await expect(confirmJoin([1], [1])).resolves.toBe(true);
     expect(calls("update_setting")).toEqual([{ section: "General", key: "WarnOnOnlineJoin", value: "false" }]);
     expect(store.reloadSettings).toHaveBeenCalled();
     expect(store.addToast).toHaveBeenCalledWith("Online-join warning disabled", "info");

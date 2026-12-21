@@ -30,20 +30,6 @@ import type { AccountReport } from "../../utils/accountReport";
 // (foram PRO de 13/11 a 05/12). O relatório da conta ("Check account") é
 // grátis desde 03/12/2026.
 
-const PRESENCE_TEXT = ["Offline", "Online", "In Game", "In Studio"] as const;
-
-function presenceText(presence: number): string {
-  if (presence === 3) return PRESENCE_TEXT[3];
-  if (presence >= 2) return PRESENCE_TEXT[2];
-  return presence === 1 ? PRESENCE_TEXT[1] : PRESENCE_TEXT[0];
-}
-
-function presenceColor(presence: number): string {
-  if (presence === 3) return STATUS_COLORS.studio;
-  if (presence >= 2) return STATUS_COLORS.ingame;
-  return presence === 1 ? STATUS_COLORS.online : "var(--ink-dim)";
-}
-
 function versionOptionLabel(entry: VersionEntry): string {
   if (entry.userLabel) return entry.userLabel;
   if (entry.displayVersion) return `${entry.channel} · ${entry.displayVersion}`;
@@ -262,10 +248,12 @@ export function SingleSelectSidebar() {
           <div className="min-w-0">
             <div className="acct-panel-name">{name}</div>
             {hasAlias && !hidden ? <div className="acct-panel-user">@{account.Username}</div> : null}
-            {showPresence ? (
-              <div className="acct-panel-presence" style={{ color: presenceColor(presence) }}>
-                <span aria-hidden="true" className="acct-panel-presence-dot" style={{ background: presenceColor(presence) }} />
-                <span>{t(presenceText(presence))}</span>
+            {/* Presença só local (21/12/2026): "In Game" quando o cliente deste PC está
+                num jogo; sem cliente aqui não se sabe, e nada é mostrado. */}
+            {showPresence && presence === 2 ? (
+              <div className="acct-panel-presence" style={{ color: STATUS_COLORS.ingame }}>
+                <span aria-hidden="true" className="acct-panel-presence-dot" style={{ background: STATUS_COLORS.ingame }} />
+                <span>{t("In Game")}</span>
               </div>
             ) : null}
           </div>

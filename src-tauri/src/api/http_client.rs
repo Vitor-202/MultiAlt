@@ -57,6 +57,24 @@ pub const DOWNLOAD_REQUEST_TIMEOUT: Duration = Duration::from_secs(180);
 /// join, que fala como o player; o download de build) põe o seu por cima.
 pub const APP_USER_AGENT: &str = concat!("MultiAlt/", env!("CARGO_PKG_VERSION"));
 
+/// A versão do Chrome do agente de navegador, escrita **só aqui**: subir junto com o Chrome
+/// estável (chromereleases.googleblog.com; 159 em 17/12/2026) e o mínimo do teste
+/// `the_chrome_version_is_the_current_stable_and_lives_in_one_place`.
+macro_rules! chrome_major {
+    () => {
+        "159"
+    };
+}
+
+/// Um Chrome atual no Windows: o agente dos pedidos com o cookie da conta ao
+/// Roblox (decisão do dono, 20/12/2026; antes valia só `MultiAlt/versão`, regra
+/// de 06/12). Subir o número junto com o Chrome estável.
+pub const ROBLOX_WEB_USER_AGENT: &str = concat!(
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/",
+    chrome_major!(),
+    ".0.0.0 Safari/537.36"
+);
+
 /// Builder com teto explícito. Quem tem motivo para um teto diferente (o
 /// download, a consulta de canal) passa o seu; todo o resto usa [`builder`].
 ///
@@ -344,6 +362,8 @@ pub const BUILD_DOWNLOAD_USER_AGENT: &str = "RobloxAccountManager/4";
 
 /// O agente com que as chamadas de join falam com o Roblox: o do player.
 pub const PLAYER_USER_AGENT: &str = "Roblox/WinInet";
+/// O host que só o player chama: ali o pedido não ganha a cara do navegador (achado 3, 21/12/2026).
+const PLAYER_ONLY_HOST: &str = "gamejoin.roblox.com";
 
 /// Os moldes de cliente do app. O gêmeo rustls de um pedido sai do mesmo molde
 /// do cliente que falhou, senão o join perderia o agente do player e o login
@@ -519,10 +539,40 @@ fn is_roblox_url(url: &reqwest::Url) -> bool {
     host == "roblox.com" || host.ends_with(".roblox.com") || host == "rbxcdn.com" || host.ends_with(".rbxcdn.com")
 }
 
+/// Pedido ao Roblox com o cookie da conta (`roblox.com` e subdomínios; o CDN
+/// do download de build fica de fora) sai com a cara do site no Chrome: agente
+/// de navegador, `Accept`, `Origin` e `Referer` de `www.roblox.com`. O que o
+/// chamador já pôs fica como está. Pedido sem cookie, ou a outro host
+/// (licenças, GitHub, Discord), segue com o agente do app.
+pub(crate) fn apply_roblox_web_identity(request: &mut reqwest::Request) {
+    use reqwest::header::{HeaderValue, ACCEPT, COOKIE, ORIGIN, REFERER, USER_AGENT};
+    let Some(host) = request.url().host_str() else { return };
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    if !(host == "roblox.com" || host.ends_with(".roblox.com")) || !request.headers().contains_key(COOKIE) {
+        return;
+    }
+    // O join responde ao player do Roblox (`Roblox/WinInet`, que o cliente do join põe): fica como está.
+    if host == PLAYER_ONLY_HOST {
+        return;
+    }
+    let headers = request.headers_mut();
+    headers.insert(USER_AGENT, HeaderValue::from_static(ROBLOX_WEB_USER_AGENT));
+    for (name, value) in [
+        (ACCEPT, "application/json, text/plain, */*"),
+        (ORIGIN, "https://www.roblox.com"),
+        (REFERER, "https://www.roblox.com/"),
+    ] {
+        if !headers.contains_key(&name) {
+            headers.insert(name, HeaderValue::from_static(value));
+        }
+    }
+}
+
 /// Envia um pedido pronto por `client`. É o envio das chamadas do Roblox
 /// (`cookie_rotation::send`): numa falha de conexão com o Roblox, tenta o
 /// fallback de TLS.
-pub(crate) async fn execute(client: &reqwest::Client, request: reqwest::Request) -> Result<reqwest::Response, reqwest::Error> {
+pub(crate) async fn execute(client: &reqwest::Client, mut request: reqwest::Request) -> Result<reqwest::Response, reqwest::Error> {
+    apply_roblox_web_identity(&mut request);
     #[cfg(feature = "rustls-pq")]
     {
         return execute_routed(client, request, fallback_state(), || twin_of(client)).await;
@@ -547,7 +597,8 @@ pub(crate) async fn send_with_twin(
     twin: impl FnOnce() -> Option<reqwest::Client>,
 ) -> Result<reqwest::Response, reqwest::Error> {
     let (client, request) = builder.build_split();
-    let request = request?;
+    let mut request = request?;
+    apply_roblox_web_identity(&mut request);
     #[cfg(feature = "rustls-pq")]
     {
         return execute_routed(&client, request, fallback_state(), twin).await;
@@ -1563,5 +1614,127 @@ mod roblox_send_guard_tests {
         let code = production_code(source);
         assert_eq!(code.matches(".send()").count(), 1, "{code}");
         assert_eq!(code.matches(".execute(").count(), 1, "{code}");
+    }
+}
+
+/// Decisão do dono (20/12/2026): os pedidos do app ao Roblox com o cookie da
+/// conta saem como os do navegador, para não se destacarem de quem joga pelo
+/// site. A regra de 06/12 ("só `MultiAlt/versão`") valia para o resto.
+#[cfg(test)]
+mod roblox_web_identity_tests {
+    use super::*;
+
+    fn request(url: &str, cookie: bool) -> reqwest::Request {
+        let mut builder = reqwest::Client::new().post(url);
+        if cookie {
+            builder = builder.header("cookie", ".ROBLOSECURITY=x");
+        }
+        builder.build().unwrap()
+    }
+
+    fn header<'a>(request: &'a reqwest::Request, name: &str) -> Option<&'a str> {
+        request.headers().get(name).and_then(|v| v.to_str().ok())
+    }
+
+    #[test]
+    fn a_request_with_the_cookie_to_roblox_looks_like_the_site_in_chrome() {
+        for url in ["https://auth.roblox.com/v1/authentication-ticket/", "https://apis.roblox.com/x", "https://www.roblox.com/y"] {
+            let mut req = request(url, true);
+            apply_roblox_web_identity(&mut req);
+            assert_eq!(header(&req, "user-agent"), Some(ROBLOX_WEB_USER_AGENT), "{url}");
+            assert!(ROBLOX_WEB_USER_AGENT.contains("Chrome/") && ROBLOX_WEB_USER_AGENT.contains("Windows NT 10.0"), "a current Chrome on Windows");
+            assert_eq!(header(&req, "origin"), Some("https://www.roblox.com"), "{url}");
+            assert_eq!(header(&req, "referer"), Some("https://www.roblox.com/"), "{url}");
+            assert_eq!(header(&req, "accept"), Some("application/json, text/plain, */*"), "{url}");
+        }
+    }
+
+    /// Achado 3 da auditoria (21/12/2026): `gamejoin.roblox.com` responde ao player do
+    /// Roblox (`Roblox/WinInet`, MUST na spec B09 §2.1 para os dois joins), e quem o chama
+    /// pelo navegador destoa. O pedido vai sem agente de navegador, sem `Origin` e sem
+    /// `Referer`: o cliente do join põe o dele.
+    #[test]
+    fn the_join_endpoint_is_left_to_the_player_agent() {
+        for url in [
+            "https://gamejoin.roblox.com/v1/join-game-instance",
+            "https://gamejoin.roblox.com/v1/join-game",
+            "https://GAMEJOIN.roblox.com./v1/join-game",
+        ] {
+            let mut req = request(url, true);
+            apply_roblox_web_identity(&mut req);
+            assert_eq!(header(&req, "user-agent"), None, "{url}");
+            assert_eq!(header(&req, "origin"), None, "{url}");
+            assert_eq!(header(&req, "referer"), None, "{url}");
+            assert_eq!(header(&req, "accept"), None, "{url}");
+        }
+        // o cliente do join é o do player: é ele que põe `Roblox/WinInet` no envio
+        assert_eq!(PLAYER_USER_AGENT, "Roblox/WinInet");
+    }
+
+    /// Achado 4 (21/12/2026): o número do Chrome mora num lugar só (`chrome_major!`) e acompanha
+    /// o estável (159 em 17/12/2026, chromereleases.googleblog.com). Ao subir, troque o número lá
+    /// e este mínimo.
+    #[test]
+    fn the_chrome_version_is_the_current_stable_and_lives_in_one_place() {
+        const OLDEST_ACCEPTED: u32 = 159;
+        let major: u32 = ROBLOX_WEB_USER_AGENT
+            .split("Chrome/")
+            .nth(1)
+            .and_then(|rest| rest.split('.').next())
+            .and_then(|n| n.parse().ok())
+            .expect("a Chrome/<major> in the agent");
+        assert!(major >= OLDEST_ACCEPTED, "Chrome/{major} is older than the stable of 17/12/2026");
+        let source = include_str!("http_client.rs");
+        let production = source.split("#[cfg(test)]").next().unwrap();
+        assert_eq!(production.matches("Chrome/").count(), 1, "the version must be written once");
+    }
+
+    #[test]
+    fn what_the_caller_already_set_is_kept() {
+        let mut req = reqwest::Client::new()
+            .post("https://auth.roblox.com/v1/x")
+            .header("cookie", ".ROBLOSECURITY=x")
+            .header("referer", "https://www.roblox.com/games/1/x")
+            .header("accept", "text/html")
+            .header("origin", "https://www.roblox.com")
+            .build()
+            .unwrap();
+        apply_roblox_web_identity(&mut req);
+        assert_eq!(header(&req, "referer"), Some("https://www.roblox.com/games/1/x"));
+        assert_eq!(header(&req, "accept"), Some("text/html"));
+        assert_eq!(req.headers().get_all("origin").iter().count(), 1);
+    }
+
+    #[test]
+    fn the_rest_keeps_its_own_agent() {
+        // sem cookie, outro host, o CDN do Roblox (download de build)
+        for (url, cookie) in [
+            ("https://auth.roblox.com/v1/x", false),
+            ("https://api.multialt.net/v1/x", true),
+            ("https://api.github.com/repos/x", true),
+            ("https://setup.rbxcdn.com/x.zip", true),
+            ("https://notroblox.com/x", true),
+        ] {
+            let mut req = request(url, cookie);
+            apply_roblox_web_identity(&mut req);
+            assert_eq!(header(&req, "user-agent"), None, "{url} cookie={cookie}");
+            assert_eq!(header(&req, "origin"), None, "{url}");
+            assert_eq!(header(&req, "referer"), None, "{url}");
+        }
+    }
+
+    /// O funil: tudo que o app manda ao Roblox passa por `execute` ou
+    /// `send_with_twin` (o teste de envios crus garante); os dois aplicam.
+    #[test]
+    fn both_sending_doors_apply_the_identity() {
+        let source = include_str!("http_client.rs");
+        let body_of = |name: &str| {
+            let at = source.find(name).expect(name);
+            let rest = &source[at..];
+            let end = rest.find("\n}\n").unwrap();
+            rest[..end].to_string()
+        };
+        assert!(body_of("pub(crate) async fn execute(").contains("apply_roblox_web_identity("));
+        assert!(body_of("pub(crate) async fn send_with_twin(").contains("apply_roblox_web_identity("));
     }
 }

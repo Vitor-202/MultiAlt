@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useState, useRef, useMemo, useEffect, useCallback } from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { friendAvatarCache, friendsCache, startOrJoinRun, type FriendsRun } from "../friends/friendsData";
+import { friendAvatarCache, friendsCache, friendsRoundFresh, startOrJoinRun, type FriendsRun } from "../friends/friendsData";
 import { upsertAccountFriends } from "../friends/FriendsTab";
 import { groupFriendServers, type FriendServers, type GamePlaces } from "./friendServers";
 import type { AccountFriends, FriendsOnlineProgress, ThumbnailData } from "../../types";
@@ -16,6 +16,10 @@ import type { AccountFriends, FriendsOnlineProgress, ThumbnailData } from "../..
  * a aba Friends recém-vista mostra a lista na hora e não pergunta duas vezes
  * ao mesmo tempo. Os rostos são os do lote de headshots, só dos amigos que
  * estão neste jogo.
+ *
+ * O mesmo freio da aba Friends (3.3.1): com uma rodada desta seleção de menos de
+ * 2 min (`friendsRoundFresh`), abrir a página mostra a última lista e não
+ * pergunta de novo. O `reload` continua perguntando na hora.
  */
 export interface FriendServersState {
   groups: FriendServers;
@@ -40,13 +44,15 @@ export function useFriendServers(userIds: number[], game: GamePlaces): FriendSer
   const [rows, setRows] = useState<AccountFriends[] | null>(() => friendsCache.get(key) ?? null);
   // Sem place não há jogo para procurar amigos: não gasta a chamada por conta.
   const place = game.placeId > 0 ? game.placeId : 0;
-  const [loading, setLoading] = useState(userIds.length > 0 && place > 0);
+  const [loading, setLoading] = useState(userIds.length > 0 && place > 0 && !friendsRoundFresh(key));
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<null | string>(null);
   const [nonce, setNonce] = useState(0);
   const [, setFaceVersion] = useState(0);
   const runRef = useRef<FriendsRun | null>(null);
   const noFace = useRef(new Set<number>());
+  /** O Reload força a pergunta, mesmo com a rodada recente. */
+  const forceRef = useRef(false);
 
   useEffect(() => {
     const ids = idsRef.current;
@@ -58,6 +64,16 @@ export function useFriendServers(userIds: number[], game: GamePlaces): FriendSer
       setLoading(false);
       return;
     }
+    // Rodada recente desta seleção: mostra a lista guardada e não pergunta (o Reload força).
+    const cached = friendsCache.get(key);
+    if (cached && !forceRef.current && friendsRoundFresh(key)) {
+      runRef.current = null;
+      setRows(cached);
+      setLoading(false);
+      setProgress(null);
+      return;
+    }
+    forceRef.current = false;
     let alive = true;
     setLoading(true);
     setProgress({ done: 0, total: ids.length });
@@ -145,7 +161,10 @@ export function useFriendServers(userIds: number[], game: GamePlaces): FriendSer
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantedKey]);
 
-  const reload = useCallback(() => setNonce((n) => n + 1), []);
+  const reload = useCallback(() => {
+    forceRef.current = true;
+    setNonce((n) => n + 1);
+  }, []);
   const face = (userId: number) => {
     const hit = friendAvatarCache.get(String(userId));
     if (hit) return hit;

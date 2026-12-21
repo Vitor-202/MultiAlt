@@ -134,10 +134,6 @@ describe("App and Privacy & security explain what the fields do", () => {
 
 describe("Launch and Accounts explain what the fields do (ex-Misc)", () => {
   /**
-   * O intervalo de presenca e `max(30s, minutos)` e so roda com
-   * `ShowPresence` ligado (store.tsx:2064-2077).
-   */
-  /**
    * `should_shuffle_server` (commands/launch.rs:112) so sorteia quando
    * `!follow_user && job_id.is_empty()`: com Job ID digitado ou seguindo alguem,
    * o sorteio e ignorado em silencio. A descricao antiga ("Randomize which server
@@ -153,14 +149,15 @@ describe("Launch and Accounts explain what the fields do (ex-Misc)", () => {
     ).toBeInTheDocument();
   });
 
-  it("explains the presence refresh interval", async () => {
+  // 21/12/2026: a presença sai só dos clientes deste PC (nada é perguntado ao
+  // Roblox), então o intervalo "Presence Refresh" saiu e a descrição diz isso.
+  it("says presence comes from this PC and has no refresh interval", async () => {
     stored = {};
     renderTab((s) => <AccountsTab s={s} />);
     expect(
-      await screen.findByText(
-        "How often the online status of every account is re-checked. Needs Show Presence on, and never runs faster than every 30 seconds."
-      )
+      await screen.findByText("Shows which accounts are in game on this PC. Roblox is never asked.")
     ).toBeInTheDocument();
+    expect(screen.queryByText("Presence Refresh")).not.toBeInTheDocument();
   });
 });
 

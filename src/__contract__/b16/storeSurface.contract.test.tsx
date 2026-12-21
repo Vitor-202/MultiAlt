@@ -383,6 +383,9 @@ describe("B16 — o que o módulo store exporta", () => {
         "parsePrivateServerCode",
         // Pausa do "Sign in again" em lote (06/12/2026), objeto para os testes encurtarem.
         "reloginPacing",
+        // Ritmo do "Refresh cookies" em lote (21/12/2026): teto por clique e pausa sorteada.
+        "refreshCookiesGapMs",
+        "refreshCookiesPacing",
         "useStore",
       ].sort()
     );

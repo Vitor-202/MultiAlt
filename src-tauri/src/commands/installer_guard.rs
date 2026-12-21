@@ -267,7 +267,7 @@ fn installer_handoff_action(installer_running_free: bool, detected_pid: Option<u
 /// o Roblox abre o jogo de novo sozinho, e pode voltar como outra conta. Só
 /// avisa no log da conta; com contas abertas o guarda acima já o segura.
 #[cfg(target_os = "windows")]
-fn warn_if_installer_took_over(app: &tauri::AppHandle, user_id: i64, detected_pid: Option<u32>) {
+fn warn_if_installer_took_over(app: &tauri::AppHandle, user_id: i64, detected_pid: Option<u32>, browser_tracker_id: &str) {
     // O segurado pelo guarda (suspenso) não assumiu nada: o modal dele já avisa.
     let installers = platform::windows::find_roblox_installers();
     let running_free = with_installer_guard(|guard| guard.installer_running_free(&installers));
@@ -275,7 +275,7 @@ fn warn_if_installer_took_over(app: &tauri::AppHandle, user_id: i64, detected_pi
         // O cliente que o instalador reabrir para esta conta continua do app
         // (a reconexão cuida dele), não "aberto fora do app".
         InstallerHandoffAction::Note => {
-            platform::windows::note_installer_handoff(user_id, chrono::Utc::now().timestamp_millis())
+            platform::windows::note_installer_handoff(user_id, chrono::Utc::now().timestamp_millis(), browser_tracker_id)
         }
         InstallerHandoffAction::Clear => platform::windows::clear_installer_handoff(user_id),
         InstallerHandoffAction::Nothing => {}
@@ -409,8 +409,8 @@ mod installer_guard_tests {
         assert_eq!(installer_handoff_action(false, None), InstallerHandoffAction::Nothing);
         // Os dois launches passam o PID que acharam.
         let launch = include_str!("launch.rs");
-        assert!(launch.contains("warn_if_installer_took_over(&app, user_id, detected_pid)"));
-        assert!(launch.contains("warn_if_installer_took_over(app, uid, acct_detected_pid)"));
+        assert!(launch.contains("warn_if_installer_took_over(&app, user_id, detected_pid, &browser_tracker_id)"));
+        assert!(launch.contains("warn_if_installer_took_over(app, uid, acct_detected_pid, &browser_tracker_id)"));
     }
 
     #[test]

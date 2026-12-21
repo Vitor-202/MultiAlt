@@ -18,7 +18,7 @@ type Translate = ReturnType<typeof useTr>;
 /**
  * As peças de texto do estado de uma conta na lista (card e linha). As
  * palavras de estado ao vivo são as da página Session ("Reconnecting", "Not
- * responding"…); o resto vem de moderação, sessão, presença e último uso.
+ * responding"…); o resto vem de moderação, sessão, presença local e último uso.
  */
 
 /** O estado de uma conta, com as mesmas fontes para card, linha e cabeçalho do grupo. */
@@ -82,7 +82,8 @@ export function statusWord(kind: AccountStatusKind, account: Account, t: Transla
       return t("Online");
     case "offline":
     default:
-      return t("Offline");
+      // Sem cliente neste PC não se sabe (21/12/2026): o último uso, nunca "Offline".
+      return lastSeenText(account.LastUse, t);
   }
 }
 
@@ -280,10 +281,21 @@ export function CardStatusLine({ account, status }: { account: Account; status: 
   );
 }
 
-/** Célula "Status" da lista para conta sem estado ao vivo: ponto + palavra. */
+/**
+ * Célula "Status" da lista para conta sem estado ao vivo: ponto + palavra. Sem
+ * nada a dizer (`offline`: nenhum cliente neste PC, e o Roblox não é mais
+ * perguntado desde 21/12/2026) fica neutra, um traço apagado — nunca "Offline".
+ */
 export function IdleStatusCell({ account, status }: { account: Account; status: AccountStatus }) {
   const t = useTr();
   const store = useStore();
+  if (status.kind === "offline") {
+    return (
+      <span className="acct-status-cell min-w-0">
+        <span className="text-[var(--ink-dim)]">—</span>
+      </span>
+    );
+  }
   const terminated = store.moderationByUserId?.get(account.UserID)?.state === "terminated";
   const word = statusWord(status.kind, account, t, terminated);
   const ago = status.kind === "banned" || status.kind === "locked" ? checkedAgo(account) : null;
@@ -292,7 +304,7 @@ export function IdleStatusCell({ account, status }: { account: Account; status: 
   return (
     <span className="acct-status-cell min-w-0" title={ago ? `${word} · ${t("checked {{time}} ago", { time: ago })}` : undefined}>
       <span aria-hidden="true" className="acct-status-dot" style={{ background: color }} />
-      <span className={`truncate ${status.kind === "offline" ? "text-[var(--ink-muted)]" : `font-semibold ${TONE_TEXT[status.tone]}`}`}>
+      <span className={`truncate font-semibold ${TONE_TEXT[status.tone]}`}>
         {word}
       </span>
     </span>

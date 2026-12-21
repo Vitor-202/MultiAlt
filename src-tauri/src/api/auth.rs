@@ -339,7 +339,6 @@ fn ticket_request(security_token: &str) -> reqwest::RequestBuilder {
     let url = format!("{}/v1/authentication-ticket/", endpoints::host("auth"));
     as_account(build_client().post(url), security_token)
         .header(REFERER, referer_url())
-        .header("RBXAuthenticationNegotiation", "1")
 }
 
 /// O token XSRF de `auth.roblox.com` para esta conta.
@@ -423,18 +422,28 @@ pub async fn send_with_csrf_retry(
     request: reqwest::RequestBuilder,
     csrf: &str,
 ) -> Result<reqwest::Response, String> {
+    send_with_csrf_retry_noting(request, csrf).await.map(|(response, _)| response)
+}
+
+/// [`send_with_csrf_retry`] que também devolve o token com que a resposta
+/// saiu (o novo, se houve segunda tentativa), para quem guarda o token.
+async fn send_with_csrf_retry_noting(
+    request: reqwest::RequestBuilder,
+    csrf: &str,
+) -> Result<(reqwest::Response, String), String> {
     let second_try = request.try_clone();
     let first = dispatch(request.header("X-CSRF-TOKEN", csrf)).await?;
     if first.status().as_u16() != 403 {
-        return Ok(first);
+        return Ok((first, csrf.to_string()));
     }
     let Some(service_token) = header_text(first.headers(), "x-csrf-token").filter(|t| t != csrf) else {
-        return Ok(first);
+        return Ok((first, csrf.to_string()));
     };
     let Some(second_try) = second_try else {
-        return Ok(first);
+        return Ok((first, csrf.to_string()));
     };
-    dispatch(second_try.header("X-CSRF-TOKEN", service_token)).await
+    let response = dispatch(second_try.header("X-CSRF-TOKEN", service_token.clone())).await?;
+    Ok((response, service_token))
 }
 
 /// Recusa "seca" do ticket: 403 que não é conta moderada nem verificação
@@ -490,6 +499,7 @@ enum TicketOutcome {
 }
 
 async fn request_ticket(
+    cache: &CsrfCache,
     security_token: &str,
     csrf: &str,
     assertion: Option<&str>,
@@ -501,7 +511,10 @@ async fn request_ticket(
     let request = ticket_request(security_token)
         .header(CONTENT_TYPE, JSON_CONTENT)
         .body(body);
-    let response = send_with_csrf_retry(request, csrf).await?;
+    let (response, used_csrf) = send_with_csrf_retry_noting(request, csrf).await?;
+    if used_csrf != csrf {
+        cache.put(security_token, &used_csrf);
+    }
     if let Some(ticket) = header_text(response.headers(), "rbx-authentication-ticket") {
         return Ok(TicketOutcome::Ticket(ticket));
     }
@@ -529,8 +542,51 @@ async fn request_ticket(
 /// que devolve **outro** `x-csrf-token` é pedido de novo uma vez com o token
 /// novo. Nada aqui renova a sessão: o refresh derruba as outras sessões.
 pub async fn get_auth_ticket(security_token: &str) -> Result<String, String> {
+    // Relógio global (3.3.1): fila, Auto Rejoin, reconexão, clique manual e API
+    // local passam por aqui, então somam no mesmo relógio. Só **espera** a vez;
+    // nunca recusa (regra nº 1: nada recusa nem derruba um launch).
+    let wait = TICKET_CLOCK.reserve(std::time::Instant::now(), ticket_gap());
+    if !wait.is_zero() {
+        tokio::time::sleep(wait).await;
+    }
     get_auth_ticket_within(security_token, ASSERTION_FETCH_LIMIT, ASSERTION_TICKET_LIMIT).await
 }
+
+/// Mínimo entre dois pedidos de ticket de launch, de qualquer conta e de qualquer
+/// origem (3.3.1): pedidos de ticket em rajada são o que o Roblox lê como abuso.
+pub(crate) const TICKET_MIN_GAP: Duration = Duration::from_secs(8);
+
+/// O vão em vigor. Nos testes é zero: cada teste do launch espera o pedido "nu".
+fn ticket_gap() -> Duration {
+    if cfg!(test) {
+        Duration::ZERO
+    } else {
+        TICKET_MIN_GAP
+    }
+}
+
+/// O relógio dos tickets: guarda a hora da última vaga reservada.
+#[derive(Default)]
+pub(crate) struct TicketClock {
+    last_slot: std::sync::Mutex<Option<std::time::Instant>>,
+}
+
+impl TicketClock {
+    /// Reserva a próxima vaga: `now` se já passou o vão desde a anterior, senão
+    /// uma vaga depois dela. Devolve quanto esperar até a vaga (zero no primeiro
+    /// pedido). Pedidos simultâneos formam fila, um vão de distância.
+    pub(crate) fn reserve(&self, now: std::time::Instant, gap: Duration) -> Duration {
+        let mut last = self.last_slot.lock().unwrap_or_else(|e| e.into_inner());
+        let slot = match *last {
+            Some(previous) => (previous + gap).max(now),
+            None => now,
+        };
+        *last = Some(slot);
+        slot.saturating_duration_since(now)
+    }
+}
+
+static TICKET_CLOCK: std::sync::LazyLock<TicketClock> = std::sync::LazyLock::new(TicketClock::default);
 
 /// Teto do `GET /v1/client-assertion/`: é um enfeite, não pode segurar o launch.
 const ASSERTION_FETCH_LIMIT: Duration = Duration::from_secs(3);
@@ -538,12 +594,81 @@ const ASSERTION_FETCH_LIMIT: Duration = Duration::from_secs(3);
 /// pedido antigo (que tem o teto normal do cliente).
 const ASSERTION_TICKET_LIMIT: Duration = Duration::from_secs(6);
 
+/// O token XSRF de cada conta, em memória, reusado até o Roblox recusar (o site
+/// também guarda o dele e só pede outro num 403). Só entra o ticket do launch.
+pub(crate) struct CsrfCache {
+    enabled: bool,
+    tokens: std::sync::Mutex<std::collections::HashMap<u64, (String, std::time::Instant)>>,
+}
+
+/// Quanto tempo um token guardado vale sem ser confirmado por uma resposta.
+const CSRF_CACHE_TTL: Duration = Duration::from_secs(600);
+
+impl CsrfCache {
+    pub(crate) fn new(enabled: bool) -> Self {
+        Self { enabled, tokens: Default::default() }
+    }
+
+    fn key(security_token: &str) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        security_token.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    pub(crate) fn get(&self, security_token: &str) -> Option<String> {
+        if !self.enabled {
+            return None;
+        }
+        let tokens = self.tokens.lock().unwrap_or_else(|e| e.into_inner());
+        tokens
+            .get(&Self::key(security_token))
+            .filter(|(_, at)| at.elapsed() < CSRF_CACHE_TTL)
+            .map(|(csrf, _)| csrf.clone())
+    }
+
+    /// Esquece o token da conta: o próximo pedido busca um novo.
+    pub(crate) fn forget(&self, security_token: &str) {
+        if self.enabled {
+            self.tokens.lock().unwrap_or_else(|e| e.into_inner()).remove(&Self::key(security_token));
+        }
+    }
+
+    pub(crate) fn put(&self, security_token: &str, csrf: &str) {
+        if self.enabled {
+            let mut tokens = self.tokens.lock().unwrap_or_else(|e| e.into_inner());
+            tokens.insert(Self::key(security_token), (csrf.to_string(), std::time::Instant::now()));
+        }
+    }
+}
+
+/// O cache do app. Desligado nos testes (cada teste espera o pedido "nu").
+static CSRF_CACHE: std::sync::LazyLock<CsrfCache> = std::sync::LazyLock::new(|| CsrfCache::new(!cfg!(test)));
+
 async fn get_auth_ticket_within(
     security_token: &str,
     fetch_limit: Duration,
     ticket_limit: Duration,
 ) -> Result<String, String> {
-    let csrf = get_csrf_token(security_token).await?;
+    get_auth_ticket_with_cache(&CSRF_CACHE, security_token, fetch_limit, ticket_limit).await
+}
+
+async fn get_auth_ticket_with_cache(
+    cache: &CsrfCache,
+    security_token: &str,
+    fetch_limit: Duration,
+    ticket_limit: Duration,
+) -> Result<String, String> {
+    // Como o navegador: usa o token guardado da conta e só pede um "nu" quando
+    // não há nenhum. Um token velho vira 403 com o novo, e o pedido se refaz.
+    let csrf = match cache.get(security_token) {
+        Some(saved) => saved,
+        None => {
+            let fresh = get_csrf_token(security_token).await?;
+            cache.put(security_token, &fresh);
+            fresh
+        }
+    };
     let assertion = match tokio::time::timeout(fetch_limit, fetch_client_assertion(security_token)).await {
         Ok(assertion) => assertion,
         Err(_) => {
@@ -552,7 +677,7 @@ async fn get_auth_ticket_within(
         }
     };
     if assertion.is_some() {
-        let attempt = tokio::time::timeout(ticket_limit, request_ticket(security_token, &csrf, assertion.as_deref())).await;
+        let attempt = tokio::time::timeout(ticket_limit, request_ticket(cache, security_token, &csrf, assertion.as_deref())).await;
         match attempt {
             Ok(Ok(TicketOutcome::Ticket(ticket))) => return Ok(ticket),
             Ok(Ok(TicketOutcome::Final(error))) => return Err(error),
@@ -570,9 +695,18 @@ async fn get_auth_ticket_within(
             }
         }
     }
-    match request_ticket(security_token, &csrf, None).await? {
+    match request_ticket(cache, security_token, &csrf, None).await? {
         TicketOutcome::Ticket(ticket) => Ok(ticket),
-        TicketOutcome::Final(error) | TicketOutcome::Refused(error) => Err(error),
+        TicketOutcome::Final(error) => Err(error),
+        TicketOutcome::Refused(error) => {
+            // 403 seco: pode ser o token guardado. A nova tentativa do launch
+            // (`launch_retry.rs`, "token novo") pede um token novo em vez de
+            // repetir o mesmo.
+            if is_plain_ticket_refusal(&error) {
+                cache.forget(security_token);
+            }
+            Err(error)
+        }
     }
 }
 
@@ -2915,8 +3049,9 @@ mod b01_auth_contract_tests;
 mod auth_agent_tests {
     use super::*;
 
-    /// O cliente de autenticação (ticket do launch, CSRF, conferir cookie)
-    /// também diz o que é: `MultiAlt/<versão>`, como os outros (06/12/2026).
+    /// O cliente de autenticação nasce com `MultiAlt/<versão>`, como os outros
+    /// (06/12/2026). Os pedidos que levam o cookie da conta saem com o agente de
+    /// navegador por cima (`apply_roblox_web_identity`, 20/12/2026).
     #[tokio::test]
     async fn the_auth_client_says_it_is_multialt() {
         let seen = crate::api::http_client::http_user_agent_tests::agent_seen(&build_client(), "/ua-probe/auth").await;
@@ -2968,20 +3103,20 @@ mod real_roblox_proof {
         // 2. O ticket com assertion.
         let csrf = get_csrf_token(&cookie).await.expect("csrf");
         let t = Instant::now();
-        let with = request_ticket(&cookie, &csrf, assertion.as_deref()).await;
+        let with = request_ticket(&CsrfCache::new(false), &cookie, &csrf, assertion.as_deref()).await;
         eprintln!("PROOF 2 ticket WITH assertion: {} in {:?}", outcome_label(&with), t.elapsed());
 
         // 2b. O mesmo assertion de novo (uso único?).
         let t = Instant::now();
-        let again = request_ticket(&cookie, &csrf, assertion.as_deref()).await;
+        let again = request_ticket(&CsrfCache::new(false), &cookie, &csrf, assertion.as_deref()).await;
         eprintln!("PROOF 2b same assertion reused: {} in {:?}", outcome_label(&again), t.elapsed());
 
         // 3. O método antigo (corpo vazio) e um assertion inválido (o que o fallback enfrenta).
         let t = Instant::now();
-        let old = request_ticket(&cookie, &csrf, None).await;
+        let old = request_ticket(&CsrfCache::new(false), &cookie, &csrf, None).await;
         eprintln!("PROOF 3 ticket the OLD way (no assertion): {} in {:?}", outcome_label(&old), t.elapsed());
         let t = Instant::now();
-        let junk = request_ticket(&cookie, &csrf, Some("not-a-real-assertion")).await;
+        let junk = request_ticket(&CsrfCache::new(false), &cookie, &csrf, Some("not-a-real-assertion")).await;
         eprintln!("PROOF 3b ticket with a JUNK assertion: {} in {:?}", outcome_label(&junk), t.elapsed());
 
         // 4. O fluxo inteiro do app, e com o assertion estourando o teto (fallback + tempo).
@@ -2994,5 +3129,161 @@ mod real_roblox_proof {
         let t = Instant::now();
         let slow_ticket = get_auth_ticket_within(&cookie, ASSERTION_FETCH_LIMIT, Duration::from_millis(1)).await;
         eprintln!("PROOF 4c ticket-with-assertion timed out at 1 ms -> old way: {} in {:?}", slow_ticket.as_ref().map_or_else(|e| format!("error: {}", e.chars().take(80).collect::<String>()), |t| format!("ticket (len {})", t.len())), t.elapsed());
+    }
+}
+
+/// Navegador de verdade guarda o `x-csrf-token` e só pede outro quando o Roblox
+/// recusa; o app pedia um "nu" (403 de propósito) em todo launch.
+#[cfg(test)]
+mod csrf_cache_tests {
+    use super::*;
+    use crate::api::endpoints::test_support::{cookie_of, mock_path, mock_server, mount_csrf};
+    use wiremock::matchers::{header, method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    async fn naked_posts(account: &str) -> usize {
+        mock_server()
+            .await
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .iter()
+            .filter(|r| {
+                r.url.path() == mock_path("auth", "/v1/authentication-ticket/")
+                    && r.headers.get("cookie").and_then(|v| v.to_str().ok()) == Some(cookie_of(account).as_str())
+                    && !r.headers.contains_key("x-csrf-token")
+            })
+            .count()
+    }
+
+    async fn mount_ticket(account: &str, csrf: &str, ticket: &str) {
+        Mock::given(method("POST"))
+            .and(path(mock_path("auth", "/v1/authentication-ticket/")))
+            .and(header("cookie", cookie_of(account)))
+            .and(header("x-csrf-token", csrf))
+            .respond_with(ResponseTemplate::new(200).insert_header("rbx-authentication-ticket", ticket))
+            .mount(mock_server().await)
+            .await;
+    }
+
+    const FETCH: Duration = Duration::from_secs(2);
+    const TICKET: Duration = Duration::from_secs(4);
+
+    #[tokio::test]
+    async fn the_second_ticket_of_an_account_reuses_the_saved_csrf_token() {
+        mount_csrf("csrf-reuse", "csrf-r1").await;
+        mount_ticket("csrf-reuse", "csrf-r1", "ticket-r").await;
+        let cache = CsrfCache::new(true);
+        for _ in 0..3 {
+            assert_eq!(get_auth_ticket_with_cache(&cache, "csrf-reuse", FETCH, TICKET).await.unwrap(), "ticket-r");
+        }
+        assert_eq!(naked_posts("csrf-reuse").await, 1, "only the first launch asks for the token");
+    }
+
+    #[tokio::test]
+    async fn a_refused_token_is_replaced_and_the_new_one_is_kept() {
+        mount_ticket("csrf-rotate", "csrf-new", "ticket-new").await;
+        Mock::given(method("POST"))
+            .and(path(mock_path("auth", "/v1/authentication-ticket/")))
+            .and(header("cookie", cookie_of("csrf-rotate")))
+            .and(header("x-csrf-token", "csrf-old"))
+            .respond_with(ResponseTemplate::new(403).insert_header("x-csrf-token", "csrf-new"))
+            .mount(mock_server().await)
+            .await;
+        let cache = CsrfCache::new(true);
+        cache.put("csrf-rotate", "csrf-old");
+        assert_eq!(get_auth_ticket_with_cache(&cache, "csrf-rotate", FETCH, TICKET).await.unwrap(), "ticket-new");
+        assert_eq!(cache.get("csrf-rotate").as_deref(), Some("csrf-new"));
+        assert_eq!(naked_posts("csrf-rotate").await, 0, "no naked request was needed");
+    }
+
+    /// Achado 5 (21/12/2026): num 403 seco que **não** traz token novo, todas as tentativas
+    /// do launch sairiam com o mesmo token guardado. O token da conta é esquecido, e a nova
+    /// tentativa pede um novo (o pedido "nu").
+    #[tokio::test]
+    async fn a_plain_403_without_a_new_token_makes_the_account_forget_its_saved_one() {
+        Mock::given(method("POST"))
+            .and(path(mock_path("auth", "/v1/authentication-ticket/")))
+            .and(header("cookie", cookie_of("csrf-forget")))
+            .and(header("x-csrf-token", "csrf-stale"))
+            .respond_with(ResponseTemplate::new(403))
+            .mount(mock_server().await)
+            .await;
+        let cache = CsrfCache::new(true);
+        cache.put("csrf-forget", "csrf-stale");
+        let error = get_auth_ticket_with_cache(&cache, "csrf-forget", FETCH, TICKET).await.unwrap_err();
+        assert!(is_plain_ticket_refusal(&error), "{error}");
+        assert_eq!(cache.get("csrf-forget"), None, "the refused token must not be reused");
+        // a nova tentativa pede o token "nu" e segue com o que o Roblox der
+        mount_csrf("csrf-forget", "csrf-fresh").await;
+        mount_ticket("csrf-forget", "csrf-fresh", "ticket-after").await;
+        assert_eq!(get_auth_ticket_with_cache(&cache, "csrf-forget", FETCH, TICKET).await.unwrap(), "ticket-after");
+        assert_eq!(naked_posts("csrf-forget").await, 1);
+    }
+
+    #[test]
+    fn each_account_has_its_own_token_and_a_disabled_cache_keeps_nothing() {
+        let cache = CsrfCache::new(true);
+        cache.put("a", "1");
+        cache.put("b", "2");
+        assert_eq!((cache.get("a").as_deref(), cache.get("b").as_deref(), cache.get("c")), (Some("1"), Some("2"), None));
+        let off = CsrfCache::new(false);
+        off.put("a", "1");
+        assert_eq!(off.get("a"), None);
+    }
+}
+
+#[cfg(test)]
+mod ticket_clock_tests {
+    use super::*;
+    use std::time::Instant;
+
+    const GAP: Duration = Duration::from_secs(8);
+
+    #[test]
+    fn the_first_ticket_request_never_waits() {
+        let clock = TicketClock::default();
+        assert_eq!(clock.reserve(Instant::now(), GAP), Duration::ZERO);
+    }
+
+    #[test]
+    fn a_second_request_waits_out_the_gap_and_a_late_one_does_not() {
+        let clock = TicketClock::default();
+        let t0 = Instant::now();
+        assert_eq!(clock.reserve(t0, GAP), Duration::ZERO);
+        assert_eq!(clock.reserve(t0 + Duration::from_secs(3), GAP), Duration::from_secs(5));
+        // The slot before was t0 + 8 s: this one is already past t0 + 16 s.
+        assert_eq!(clock.reserve(t0 + Duration::from_secs(30), GAP), Duration::ZERO);
+    }
+
+    #[test]
+    fn requests_that_arrive_together_queue_one_gap_apart_in_order() {
+        let clock = TicketClock::default();
+        let t0 = Instant::now();
+        let waits: Vec<_> = (0..4).map(|_| clock.reserve(t0, GAP)).collect();
+        assert_eq!(waits, vec![Duration::ZERO, GAP, GAP * 2, GAP * 3]);
+    }
+
+    #[test]
+    fn a_zero_gap_never_waits() {
+        let clock = TicketClock::default();
+        let t0 = Instant::now();
+        for _ in 0..3 {
+            assert_eq!(clock.reserve(t0, Duration::ZERO), Duration::ZERO);
+        }
+    }
+
+    /// Fila, Auto Rejoin, reconexão, clique manual e a API local pedem o ticket
+    /// por `get_auth_ticket`: o relógio mora nele, uma vez, e só espera (nunca recusa).
+    #[test]
+    fn every_ticket_request_goes_through_the_global_clock_and_only_waits() {
+        let source = include_str!("auth.rs");
+        let production = source.split("\n#[cfg(test)]\nmod ").next().unwrap();
+        let start = production.find("pub async fn get_auth_ticket(").expect("get_auth_ticket");
+        let body = &production[start..start + production[start..].find("\n}\n").unwrap()];
+        assert!(body.contains("TICKET_CLOCK.reserve("), "{body}");
+        assert!(body.contains("tokio::time::sleep("), "{body}");
+        assert!(!body.contains("return Err"), "the clock never refuses a launch: {body}");
+        assert_eq!(TICKET_MIN_GAP, GAP, "at least 8 s between ticket requests");
     }
 }

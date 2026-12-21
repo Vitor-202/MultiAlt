@@ -7,7 +7,7 @@ vi.mock("../../store", async () => (await import("../../test-utils/renderWithSto
 vi.mock("@tauri-apps/api/core", async () => (await import("../../test-utils/tauriMocks")).tauriCoreMock());
 vi.mock("../../hooks/usePrompt", async () => (await import("../../test-utils/promptMocks")).promptModuleMock());
 
-import { ImportDialog, isAccountDataFileName } from "./ImportDialog";
+import { IMPORT_PAUSE_SECONDS, ImportDialog, USERPASS_PAUSE_SECONDS, isAccountDataFileName } from "./ImportDialog";
 import { setStore } from "../../test-utils/renderWithStore";
 import { invokeMock, resetTauriMocks, setInvokeMap } from "../../test-utils/tauriMocks";
 import { resetPromptMocks } from "../../test-utils/promptMocks";
@@ -22,7 +22,14 @@ function renderDialog() {
   return { store, onClose };
 }
 
+describe("USERPASS_PAUSE_SECONDS (3.3.1: a fixed 8 s between username:password logins)", () => {
+  it("is 8 seconds, not drawn", () => {
+    expect(USERPASS_PAUSE_SECONDS).toBe(8);
+  });
+});
+
 beforeEach(() => {
+  IMPORT_PAUSE_SECONDS.value = 0;
   resetTauriMocks();
   resetPromptMocks();
 });
@@ -458,5 +465,44 @@ describe("ImportDialog - username:password lines", () => {
     expect(invokeMock).toHaveBeenCalledWith("import_userpass", { username: "alt_a", password: "pw1" });
     expect(invokeMock).toHaveBeenCalledWith("import_userpass", { username: "alt_b", password: "pw2" });
     expect(screen.queryByRole("switch")).toBeNull();
+  });
+});
+
+/**
+ * 3.3.1: entre um login e o próximo, uma pausa fixa de 8 s com a
+ * contagem na tela (logins seguidos demais trancam contas). Sem limite de quantidade.
+ */
+describe("ImportDialog - pause between username:password logins", () => {
+  it("waits a fixed 8 s, shows the countdown, and waits only between logins", async () => {
+    IMPORT_PAUSE_SECONDS.value = null;
+    const realSetTimeout = globalThis.setTimeout;
+    let release: (() => void) | null = null;
+    let ticks = 0;
+    const spy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => {
+      if (ms === 1000) {
+        ticks += 1;
+        if (ticks === 1) {
+          release = fn;
+          return 0 as unknown as ReturnType<typeof setTimeout>;
+        }
+        return realSetTimeout(fn, 0);
+      }
+      return realSetTimeout(fn, ms);
+    }) as unknown as typeof setTimeout);
+    setInvokeMap({
+      import_userpass: ({ username }: { username: string }) => ({ user_id: 1, name: username }),
+    } as never);
+    setStore({ accounts: [] });
+    render(<ImportDialog open onClose={vi.fn()} defaultTab="userpass" />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: ["alt_a:pw1", "alt_b:pw2", "alt_c:pw3"].join("\n") } });
+    await userEvent.click(screen.getByRole("button", { name: "Sign in and add" }));
+
+    expect(await screen.findByText("Next account in 8 s")).toBeInTheDocument();
+    expect(invokeMock.mock.calls.filter((c) => c[0] === "import_userpass")).toHaveLength(1);
+    release!();
+    await waitFor(() => expect(screen.getByText("Added alt_c")).toBeInTheDocument());
+    spy.mockRestore();
+    // Two pauses (between 3 logins) of 8 ticks each; none before the first.
+    expect(ticks).toBe(16);
   });
 });

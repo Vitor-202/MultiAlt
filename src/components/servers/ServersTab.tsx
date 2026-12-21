@@ -50,6 +50,13 @@ import { SessionCache } from "../../utils/sessionCache";
 /** Quantos servidores têm a região (e a permissão) verificada por clique em "Check servers". */
 const REGION_BATCH = 10;
 
+/**
+ * Quantas outras contas perguntam "posso entrar?" por clique (21/12/2026:
+ * pedir o mínimo à Roblox; cada uma é um join com o cookie dela). As que
+ * faltam ficam num botão explícito. O backend corta no mesmo número.
+ */
+export const ACCESS_BATCH = 5;
+
 /** O resumo da varredura que a tela mostra acima da lista. */
 interface ScanSummary {
   scanned: number;
@@ -64,7 +71,9 @@ interface ScanSummary {
  *
  * Sair da aba Servers desmontava tudo: a volta recomeçava com a lista vazia e
  * perdia as regiões, que custaram uma chamada de join cada. Agora a volta
- * mostra isto na hora e varre de novo por trás (`loadServers({ background })`).
+ * mostra isto na hora e **não** varre de novo (21/12/2026: pedir o mínimo à
+ * Roblox); o Refresh varre por trás (`loadServers({ background })`) e a lista
+ * guardada fica até a nova terminar.
  * Varredura pela metade não entra: a tela mostraria "Still looking..." sem
  * ninguém procurando.
  */
@@ -405,8 +414,13 @@ export function ServersTab({
    * **terminar**. Já nasce ligada quando há cache — o efeito de montagem
    * dispara a varredura logo em seguida.
    */
-  const [refreshing, setRefreshing] = useState(mountCache !== undefined);
-  const backgroundRef = useRef(mountCache !== undefined);
+  const [refreshing, setRefreshing] = useState(false);
+  const backgroundRef = useRef(false);
+  /** A lista na tela veio da última varredura guardada (o Refresh a mantém). */
+  const restoredRef = useRef(mountCache !== undefined);
+  /** O servidor que respondeu pela primeira conta: onde as outras perguntam. */
+  const accessProbeRef = useRef<{ place: number; jobId: string } | null>(null);
+  const [accessBusy, setAccessBusy] = useState(false);
   /** De que combinação é a lista na tela — é sob esta chave que ela é guardada. */
   const [dataKey, setDataKey] = useState<string | null>(null);
 
@@ -495,6 +509,7 @@ export function ServersTab({
       return;
     }
     const background = options.background === true;
+    restoredRef.current = false;
     setDataKey(serversCacheKey(place, preference, userIds.length, scanPages));
     setLoading(true);
     setError(null);
@@ -507,6 +522,7 @@ export function ServersTab({
       // place pode ter mudado, então o acesso das contas também.
       setRegions(new Map());
       setAccess(new Map());
+      accessProbeRef.current = null;
     }
     try {
       const started = await invoke<number>("start_server_scan", {
@@ -528,19 +544,23 @@ export function ServersTab({
     }
   }, [accountForApi, preference, scanPages, t, userIds.length]);
 
-  // Recomeça ao abrir com um place escolhido e sempre que a ordem, o lote ou a
+  // Varre ao abrir com um place escolhido e sempre que a ordem, o lote ou a
   // profundidade da varredura mudam. Com uma varredura guardada daquela
-  // combinação, ela aparece na hora e a nova roda por trás.
+  // combinação, ela aparece na hora e **não** varre de novo (21/12/2026:
+  // pedir o mínimo à Roblox); só o Refresh varre.
   useEffect(() => {
     const place = parseInt(placeId, 10);
     if (!(place > 0)) return;
-    const cached = serversCache.get(serversCacheKey(place, preference, userIds.length, scanPages));
+    const key = serversCacheKey(place, preference, userIds.length, scanPages);
+    const cached = serversCache.get(key);
     if (cached) {
       setRows(cached.rows);
       setScan(cached.scan);
       setRegions(new Map(cached.regions));
       setAccess(new Map(cached.access));
-      void loadServers({ background: true });
+      setDataKey(key);
+      setError(null);
+      restoredRef.current = true;
     } else {
       void loadServers();
     }
@@ -617,23 +637,35 @@ export function ServersTab({
       denied: probe.denied === true,
       error: probe.denied ? probe.error : null,
     };
-    const others = userIds.filter((id) => id !== accountForApi && !access.has(id));
+    accessProbeRef.current = { place, jobId: probe.jobId };
+    setAccess((prev) => new Map(prev).set(first.userId, first));
+    await checkMoreAccess(place, probe.jobId);
+  }
+
+  /**
+   * Pergunta as próximas [`ACCESS_BATCH`] contas ainda sem resposta, no
+   * servidor que respondeu pela primeira. O resto espera outro clique: nada
+   * pergunta sozinho por todas as contas.
+   */
+  async function checkMoreAccess(place: number, jobId: string) {
+    const pending = userIds.filter((id) => id !== accountForApi && !access.has(id)).slice(0, ACCESS_BATCH);
+    if (pending.length === 0) return;
+    setAccessBusy(true);
     let answers: AccountAccess[] = [];
-    if (others.length > 0) {
-      try {
-        const result = await invoke<AccountAccess[] | null>("check_place_access", {
-          userIds: others,
-          placeId: place,
-          jobId: probe.jobId,
-        });
-        answers = Array.isArray(result) ? result : [];
-      } catch {
-        // Sem resposta das outras: a da primeira conta continua valendo.
-      }
+    try {
+      const result = await invoke<AccountAccess[] | null>("check_place_access", {
+        userIds: pending,
+        placeId: place,
+        jobId,
+      });
+      answers = Array.isArray(result) ? result : [];
+    } catch {
+      // Sem resposta das outras: a da primeira conta continua valendo.
+    } finally {
+      setAccessBusy(false);
     }
     setAccess((prev) => {
       const next = new Map(prev);
-      next.set(first.userId, first);
       for (const answer of answers) next.set(answer.userId, answer);
       return next;
     });
@@ -649,6 +681,8 @@ export function ServersTab({
     .filter((entry): entry is AccountAccess => entry !== undefined);
   const noAccountCanJoin =
     accessAnswers.length === userIds.length && accessAnswers.every((entry) => entry.denied);
+  /** Contas que ainda não perguntaram, para o botão "Check N more". */
+  const accessUnchecked = accessAnswers.length > 0 ? userIds.filter((id) => !access.has(id)).length : 0;
 
   /**
    * O que entra no campo "Place ID".
@@ -839,7 +873,12 @@ export function ServersTab({
               {t("Updating...")}
             </span>
           )}
-          <Button size="sm" variant="secondary" onClick={() => void loadServers()} disabled={loading}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void loadServers({ background: restoredRef.current })}
+            disabled={loading}
+          >
             {loading ? (
               <Loader2 size={13} className="animate-spin" aria-hidden="true" />
             ) : (
@@ -917,6 +956,20 @@ export function ServersTab({
               </span>
             );
           })}
+          {accessUnchecked > 0 && accessProbeRef.current && (
+            <button
+              type="button"
+              className="srv-link"
+              disabled={accessBusy}
+              title={t("One join check per account, at most 5 per click.")}
+              onClick={() => {
+                const probe = accessProbeRef.current;
+                if (probe) void checkMoreAccess(probe.place, probe.jobId);
+              }}
+            >
+              {t("Check {{count}} more account(s)", { count: Math.min(accessUnchecked, ACCESS_BATCH) })}
+            </button>
+          )}
           {noAccountCanJoin && (
             <span className="srv-danger-text">
               {t("None of the selected accounts can join this place's servers directly.")}

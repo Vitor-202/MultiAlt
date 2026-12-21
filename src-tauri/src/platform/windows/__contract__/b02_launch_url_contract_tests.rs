@@ -9,7 +9,7 @@ use super::*;
 
 include!("../../../commands/__contract__/b02_source_scan.rs");
 
-const PLACE_LAUNCHER: &str = "https://assetgame.roblox.com/game/PlaceLauncher.ashx?";
+const PLACE_LAUNCHER: &str = "https://www.roblox.com/Game/PlaceLauncher.ashx?";
 
 /// Percent-encoding of everything but `A-Z a-z 0-9 - _ . ~` (uppercase hex).
 fn pct(text: &str) -> String {
@@ -38,7 +38,15 @@ fn parts(url: &str, ticket: &str, tracker: &str) -> (u128, String) {
     let tail = format!("+browsertrackerid:{tracker}+robloxLocale:en_us+gameLocale:en_us+channel:+LaunchExp:InApp");
     assert!(rest.ends_with(&tail), "the URL must end with the tracker, the locales and an EMPTY channel: {url}");
     let encoded = &rest[..rest.len() - tail.len()];
-    (time.parse().expect("launch time in ms"), encoded.to_string())
+    // The join attempt (a fresh v4 UUID per launch, like the site's Play button)
+    // always closes the URL; check it and hand back the rest, which is fixed.
+    let marker = pct("&joinAttemptId=");
+    let origin = pct("&joinAttemptOrigin=PlayButton");
+    assert!(encoded.ends_with(&origin), "the join attempt origin closes the URL: {encoded}");
+    let at = encoded.rfind(&marker).expect("joinAttemptId");
+    let id = &encoded[at + marker.len()..encoded.len() - origin.len()];
+    assert_eq!(id.len(), 36, "a UUID: {id}");
+    (time.parse().expect("launch time in ms"), encoded[..at].to_string())
 }
 
 #[test]

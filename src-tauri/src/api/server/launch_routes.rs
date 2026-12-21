@@ -138,7 +138,7 @@ async fn launch(ctx: &Ctx, account: &Account, request: LaunchRequest) -> Result<
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
 
-    let browser_tracker = crate::get_or_create_browser_tracker_id(accounts, user_id).map_err(Answer::server_error)?;
+    let browser_tracker = crate::account_browser_tracker_id(accounts, user_id);
     let ticket = crate::api::auth::get_auth_ticket(&account.security_token)
         .await
         .map_err(|e| Answer::bad_request(format!("Failed to get auth ticket: {e}")))?;
@@ -189,6 +189,7 @@ async fn launch(ctx: &Ctx, account: &Account, request: LaunchRequest) -> Result<
     opened.map_err(|e| Answer::server_error(format!("Failed to launch: {e}")))?;
 
     if let Some(pid) = crate::wait_for_new_roblox_pid(&pids_before, Duration::from_secs(12)).await {
+        crate::remember_browser_tracker_id(accounts, user_id, &browser_tracker);
         tracker.track(user_id, pid, browser_tracker.clone());
         crate::arm_recording_after_launch(user_id, chrono::Utc::now().timestamp_millis());
         crate::apply_windows_post_launch_profile(None, settings, crate::LaunchClientProfile::Normal, pid).await;

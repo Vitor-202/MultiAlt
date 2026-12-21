@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useStore } from "../../store";
-import { usePrompt } from "../../hooks/usePrompt";
+import { useConfirm, usePrompt } from "../../hooks/usePrompt";
 import { useCopyCredentialWarning } from "../../hooks/useCopyCredentialWarning";
 import { copyAccountSecret } from "../../utils/copySecret";
 import { collectGroupNames, groupLabel } from "../../types";
@@ -57,6 +57,7 @@ function BarAvatar({ account, size, ring = false }: { account: Account; size: nu
 
 export function BottomActionBar() {
   const prompt = usePrompt();
+  const confirm = useConfirm();
   const guards = useAccountGuards();
   const t = useTr();
   const store = useStore();
@@ -140,6 +141,14 @@ export function BottomActionBar() {
   // erro de cada conta era engolido e só um toast de contagem passava.
   async function handleRefreshAll() {
     setActionsOpen(false);
+    // Renovar o cookie desconecta a conta dos outros aparelhos (3.3.1): pergunta antes.
+    const confirmed = await confirm(
+      t("Renew the cookies of {{count}} account(s)? This signs each account out on every other device and browser.", {
+        count: accounts.length,
+      }),
+      true
+    );
+    if (!confirmed) return;
     setRefreshing(true);
     try {
       await store.refreshCookies(accounts.map((a) => a.UserID));

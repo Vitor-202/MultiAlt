@@ -18,9 +18,10 @@ vi.mock("../../../hooks/usePrompt", async () => (await import("../../../test-uti
 import { ServerListDialog } from "../ServerListDialog";
 import { makeAccount, setStore } from "../../../test-utils/renderWithStore";
 import { invokeMock, resetTauriMocks, setInvokeHandler, type InvokeArgs } from "../../../test-utils/tauriMocks";
-import { promptAnswers, promptMock, resetPromptMocks } from "../../../test-utils/promptMocks";
+import { confirmWithOptOutMock, promptAnswers, promptMock, resetPromptMocks } from "../../../test-utils/promptMocks";
 import { clearGameIdentityCache } from "../../../hooks/useGameIdentity";
 import { resetGameListsSyncForTests } from "../gameListsSync";
+import { clearServerListSnapshots } from "../ServersTab";
 
 const ALPHA = makeAccount({ UserID: 1001, Username: "alpha", HasCookie: true });
 const BRAVO = makeAccount({ UserID: 1002, Username: "bravo" });
@@ -60,6 +61,7 @@ beforeEach(() => {
   resetPromptMocks();
   resetGameListsSyncForTests();
   clearGameIdentityCache();
+  clearServerListSnapshots();
   localStorage.clear();
   pages = { start: { data: [], nextPageCursor: null } };
   extra = () => undefined;
@@ -172,10 +174,11 @@ describe("Server List — Servers tab", () => {
 
   it("asks before joining with an account that is already online", async () => {
     const settings = { General: { WarnOnOnlineJoin: "true" } };
-    extra = (cmd) => (cmd === "get_presence" ? [{ userId: 1001, userPresenceType: 2 }] : undefined);
-    const store = renderDialog({ placeId: String(PLACE), settings });
+    // 3.3.1: só o que o app rastreia neste PC; nada é perguntado ao Roblox.
+    const store = renderDialog({ placeId: String(PLACE), settings, launchedByProgram: new Set([1001]) });
     await userEvent.type(screen.getByPlaceholderText("Job ID or private server link (optional)"), "j{Enter}");
-    await waitFor(() => expect(calls("get_presence")).toEqual([{ userIds: [1001] }]));
+    await waitFor(() => expect(confirmWithOptOutMock).toHaveBeenCalled());
+    expect(calls("get_presence")).toEqual([]);
     expect(store.joinServer).not.toHaveBeenCalled();
   });
 

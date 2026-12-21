@@ -830,12 +830,34 @@ static OWNED_CLIENTS_WRITTEN: LazyLock<Mutex<Option<Vec<OwnedClientRecord>>>> = 
 /// Conta → hora do launch em que o instalador do Roblox assumiu.
 static INSTALLER_HANDOFFS: LazyLock<Mutex<HashMap<i64, i64>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// Conta → `browserTrackerId` do launch que o instalador assumiu: é o que está na URL que
+/// ele reabre, e o log do cliente novo o mostra (o da conta ainda é o do launch anterior).
+static INSTALLER_HANDOFF_TRACKERS: LazyLock<Mutex<HashMap<i64, String>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
 /// O launch da conta passou para o instalador do Roblox agora: o cliente que
-/// ele reabrir para ela continua sendo do app.
-pub fn note_installer_handoff(user_id: i64, launched_at_ms: i64) {
+/// ele reabrir para ela continua sendo do app, com o id deste launch.
+pub fn note_installer_handoff(user_id: i64, launched_at_ms: i64, tracker_id: &str) {
     if let Ok(mut handoffs) = INSTALLER_HANDOFFS.lock() {
         handoffs.retain(|_, at| launched_at_ms - *at <= INSTALLER_HANDOFF_WINDOW_MS);
         handoffs.insert(user_id, launched_at_ms);
+        if let Ok(mut trackers) = INSTALLER_HANDOFF_TRACKERS.lock() {
+            trackers.retain(|user, _| handoffs.contains_key(user));
+            trackers.insert(user_id, tracker_id.to_string());
+        }
+    }
+}
+
+/// O id anotado com a passagem, uma vez só.
+pub fn take_installer_handoff_tracker(user_id: i64) -> Option<String> {
+    INSTALLER_HANDOFF_TRACKERS.lock().ok()?.remove(&user_id)
+}
+
+/// O id com que um cliente "reclamado" passa a ser acompanhado: o do launch que o instalador
+/// assumiu, quando há; senão o que a conta guarda.
+pub fn reclaimed_tracker_id(claim: OwnClaim, saved: &str, handoff: Option<String>) -> String {
+    match (claim, handoff) {
+        (OwnClaim::ReopenedByInstaller, Some(id)) if !id.trim().is_empty() => id,
+        _ => saved.to_string(),
     }
 }
 
@@ -852,6 +874,7 @@ pub fn clear_installer_handoff(user_id: i64) {
     if let Ok(mut handoffs) = INSTALLER_HANDOFFS.lock() {
         handoffs.remove(&user_id);
     }
+    let _ = take_installer_handoff_tracker(user_id);
 }
 
 /// Grava os clientes do app quando a lista muda (a varredura chama a cada passada).
@@ -880,7 +903,8 @@ pub fn persist_owned_clients() {
 #[derive(Debug, Default)]
 pub struct ExternalScanResult {
     pub adopted: Vec<(u32, i64)>,
-    pub reclaimed: Vec<(u32, i64, OwnClaim)>,
+    /// (PID, conta, por quê, id com que o cliente passa a ser acompanhado).
+    pub reclaimed: Vec<(u32, i64, OwnClaim, String)>,
 }
 
 pub fn scan_external_clients(saved_accounts: &HashMap<i64, String>) -> ExternalScanResult {
@@ -908,13 +932,17 @@ pub fn scan_external_clients(saved_accounts: &HashMap<i64, String>) -> ExternalS
         let bt = saved_accounts.get(user_id).cloned().unwrap_or_default();
         match claim_as_own(*user_id, *pid, process_created_ms(*pid), &SAVED_OWNED_CLIENTS, &handoffs) {
             Some(claim) => {
-                tracker.track_with_version(*user_id, *pid, bt, None);
-                if claim == OwnClaim::ReopenedByInstaller {
+                let handoff_id = if claim == OwnClaim::ReopenedByInstaller {
                     if let Ok(mut handoffs) = INSTALLER_HANDOFFS.lock() {
                         handoffs.remove(user_id);
                     }
-                }
-                result.reclaimed.push((*pid, *user_id, claim));
+                    take_installer_handoff_tracker(*user_id)
+                } else {
+                    None
+                };
+                let id = reclaimed_tracker_id(claim, &bt, handoff_id);
+                tracker.track_with_version(*user_id, *pid, id.clone(), None);
+                result.reclaimed.push((*pid, *user_id, claim, id));
             }
             None => {
                 tracker.track_adopted(*user_id, *pid, bt);
@@ -1704,6 +1732,29 @@ mod external_client_ownership_tests {
         let scan = &source[source.find("pub fn scan_external_clients(").unwrap()..];
         let scan = &scan[..scan.find("\n}\n").unwrap()];
         assert!(scan.find("drop_handoffs_of_tracked(").unwrap() < scan.find("claim_as_own(").unwrap());
+    }
+
+    /// Reauditoria de 21/12/2026 (ponto A): quando o instalador assume o launch, o id novo da
+    /// URL (B) não é gravado na conta (só se grava com o PID achado). O id vai junto da anotação
+    /// da passagem, e é ele (não o id antigo da conta) que o cliente reaberto passa a usar.
+    #[test]
+    fn the_client_the_installer_reopens_keeps_the_id_of_the_launch_that_was_handed_over() {
+        assert_eq!(reclaimed_tracker_id(OwnClaim::ReopenedByInstaller, "A", Some("B".into())), "B");
+        // sem id anotado (ou id vazio), o da conta
+        assert_eq!(reclaimed_tracker_id(OwnClaim::ReopenedByInstaller, "A", None), "A");
+        assert_eq!(reclaimed_tracker_id(OwnClaim::ReopenedByInstaller, "A", Some(String::new())), "A");
+        // o cliente de antes de reabrir o app já tem o id que a conta guardou
+        assert_eq!(reclaimed_tracker_id(OwnClaim::OpenedBeforeRestart, "A", Some("B".into())), "A");
+    }
+
+    #[test]
+    fn the_handoff_note_carries_the_launch_id_and_is_taken_once() {
+        note_installer_handoff(910, 1_000, "777000111222");
+        assert_eq!(take_installer_handoff_tracker(910).as_deref(), Some("777000111222"));
+        assert_eq!(take_installer_handoff_tracker(910), None, "taken once");
+        note_installer_handoff(911, 1_000, "5");
+        clear_installer_handoff(911);
+        assert_eq!(take_installer_handoff_tracker(911), None, "a found client clears the note");
     }
 
     /// A varredura passa pela regra antes de adotar, e o instalador que assume

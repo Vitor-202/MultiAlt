@@ -3,14 +3,20 @@
 //
 // A regra que manda aqui (CLAUDE.md): renovar a sessão
 // (`refresh_account_session`, que chama `logoutfromallsessionsandreauthenticate`)
-// **desloga a conta de todas as outras sessões** e pode derrubar clientes
-// abertos. Por isso:
+// **desloga a conta de todas as outras sessões** (cliente aberto, celular,
+// site) e o Roblox vê isso como anômalo. Por isso:
 // - leitura usa `read_without_refresh` e nunca renova;
-// - ação na conta usa `run_with_session_retry`: no máximo uma renovação e uma
-//   nova tentativa, e só quando o erro é de sessão;
-// - o único outro ponto que renova é o "Sign out of other sessions" explícito
-//   (`refresh_cookie`), e com cliente aberto da conta ele só segue depois de
-//   uma segunda confirmação (`refresh_client_gate`); o lote pula essa conta.
+// - ação na conta usa `run_with_session_retry`, que **também nunca renova**
+//   (desde 20/12/2026): erro de sessão marca a conta para "Entrar de novo" e
+//   devolve o erro pronto, sem nova tentativa;
+// - o **único** ponto que renova é o `refresh_cookie`, chamado só por clique da
+//   pessoa ("Sign out of other sessions" na conta, "Refresh cookies" na barra
+//   inferior); com cliente aberto da conta ele só segue depois de uma segunda
+//   confirmação (`refresh_client_gate`); o lote pula essa conta. A passada
+//   automática da tela (contas paradas há 20 dias) só **confere** a sessão
+//   (`recheck_account_session`) e nunca chama o `refresh_cookie`: a trava de
+//   teste `src/utils/idleSessionCheck.test.ts` cobre o frontend, e
+//   `nothing_outside_this_file_renews_a_session` cobre `commands/`.
 
 use std::future::Future;
 
@@ -29,13 +35,36 @@ const SESSION_ERROR_SIGNALS: &[&str] = &[
     "code 9002",
 ];
 
-/// O erro é de sessão morta (cookie que o Roblox não aceita mais)?
+/// O Roblox respondeu `9002` com `subcode` 2: a **sessão vinculada** ("bound
+/// session": o cookie não tem a chave do aparelho que o Roblox passou a exigir).
+/// Renovar a sessão não ajuda e é o padrão que ele lê como cookie roubado; o
+/// caminho é logar de novo, com texto próprio. O `subcode` 0 do mesmo `9002`
+/// ("Authentication token is missing") é cookie ausente ou morto.
+/// Como um gerenciador concorrente trata (testes dele; sem captura real nossa ainda).
+fn is_bound_session_error(error: &str) -> bool {
+    let compact: String = error.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
+    let subcode_is_2 = compact.match_indices("\"subcode\":2").any(|(at, marker)| {
+        // `"subcode":2` e não `"subcode":21`.
+        !compact[at + marker.len()..].starts_with(|c: char| c.is_ascii_digit())
+    });
+    compact.contains("\"code\":9002") && subcode_is_2
+}
+
+/// O erro é de sessão morta (cookie que o Roblox não aceita mais, ou sessão que
+/// ele exige vinculada ao aparelho)? Nos dois casos o caminho é logar de novo.
 fn is_auth_session_error(error: &str) -> bool {
     let lower = error.to_lowercase();
     SESSION_ERROR_SIGNALS.iter().any(|signal| lower.contains(signal))
 }
 
-/// O que a tela mostra quando nem a renovação salvou a sessão.
+/// O que a tela mostra quando o Roblox exige a sessão vinculada ao aparelho
+/// (`9002`/2): diz o porquê e traz "Re-login required", que a lista lê como
+/// "Entrar de novo".
+fn bound_session_relogin_error() -> String {
+    "Roblox ties this session to the device it was created on. Re-login required.".to_string()
+}
+
+/// O que a tela mostra quando o Roblox não aceita mais a sessão da conta.
 fn session_relogin_error() -> String {
     "Roblox invalidated this session. Re-login required.".to_string()
 }
@@ -77,8 +106,8 @@ fn persist_password_update(store: &AccountStore, user_id: i64, new_password: &st
 }
 
 /// Renova a sessão da conta: **desloga todas as outras sessões dela** e
-/// guarda o cookie novo. Só `run_with_session_retry` e o `refresh_cookie`
-/// explícito chamam isto.
+/// guarda o cookie novo. Só o `refresh_cookie` explícito (a pessoa clicou em
+/// "Sign out of other sessions") chama isto: nada automático renova.
 async fn refresh_account_session(store: &AccountStore, user_id: i64) -> Result<String, String> {
     let account = mark_refresh_attempt(store, user_id)?;
     let renewed = api::auth::log_out_other_sessions(&account.security_token).await?;
@@ -87,6 +116,14 @@ async fn refresh_account_session(store: &AccountStore, user_id: i64) -> Result<S
         .filter(|cookie| renewed.success && !cookie.is_empty())
         .ok_or_else(session_relogin_error)?;
     persist_cookie_update(store, user_id, &fresh)?;
+    // Fica no log (sem cookie, só o id): uma renovação derruba a conta em todo
+    // lugar e só acontece quando a pessoa pede.
+    log_msg::record_launch_log(
+        Some(user_id),
+        "warn",
+        "auth",
+        &log_msg::LogMsg::raw("Account was signed out of all other sessions and got a new cookie (asked for explicitly)"),
+    );
     Ok(fresh)
 }
 
@@ -102,33 +139,31 @@ fn adopt_rotated_cookie(store: &AccountStore, user_id: i64, sent: &str) {
     }
 }
 
-/// **Ação** na conta: roda `op` com o cookie guardado; se o Roblox disser que
-/// a sessão morreu, renova uma vez e tenta de novo uma vez. Erro que não é de
-/// sessão volta como veio, sem renovar nada.
-async fn run_with_session_retry<T, F, Fut>(store: &AccountStore, user_id: i64, mut op: F) -> Result<T, String>
+/// **Ação** na conta: roda `op` com o cookie guardado, uma vez. Se o Roblox
+/// disser que a sessão morreu, a conta é marcada como inválida (o "Entrar de
+/// novo" da lista) e volta `session_relogin_error()`. **Nunca renova a sessão**
+/// nem tenta de novo: renovar desloga a conta em todo lugar (20/12/2026). Erro
+/// que não é de sessão volta como veio, sem marcar nada. A sessão vinculada
+/// (`is_bound_session_error`) marca igual, com texto próprio.
+async fn run_with_session_retry<T, F, Fut>(store: &AccountStore, user_id: i64, op: F) -> Result<T, String>
 where
-    F: FnMut(String) -> Fut,
+    F: FnOnce(String) -> Fut,
     Fut: Future<Output = Result<T, String>>,
 {
     let cookie = get_cookie(store, user_id)?;
-    let first = op(cookie.clone()).await;
+    let result = op(cookie.clone()).await;
     adopt_rotated_cookie(store, user_id, &cookie);
-    let error = match first {
+    let error = match result {
         Ok(value) => return Ok(value),
         Err(error) => error,
     };
     if !is_auth_session_error(&error) {
         return Err(error);
     }
-
-    let fresh = match refresh_account_session(store, user_id).await {
-        Ok(fresh) => fresh,
-        Err(e) if is_auth_session_error(&e) => return Err(session_relogin_error()),
-        Err(e) => return Err(e),
-    };
-    let second = op(fresh.clone()).await;
-    adopt_rotated_cookie(store, user_id, &fresh);
-    second.map_err(|e| if is_auth_session_error(&e) { session_relogin_error() } else { e })
+    if let Err(e) = store.set_valid(user_id, false) {
+        eprintln!("Could not mark account {user_id} for a new login: {e}");
+    }
+    Err(if is_bound_session_error(&error) { bound_session_relogin_error() } else { session_relogin_error() })
 }
 
 /// **Leitura** com o cookie guardado. Nunca renova: o erro (de sessão
@@ -544,8 +579,19 @@ async fn get_place_details(
     api::roblox::get_place_details(&place_ids, cookie.as_deref()).await
 }
 
-/// Uma página de servidores públicos (ou de amigos) do place. A conta, quando
-/// vem, só empresta o cookie; nada renova a sessão.
+/// O cookie que a leitura de uma lista de servidores leva. A lista **pública**
+/// funciona sem login (`maybe_account`), então vai sem cookie: pedir o mínimo
+/// à Roblox com a conta (21/12/2026). Amigos e VIP precisam da conta.
+fn server_list_cookie(server_type: &str, cookie: Option<String>) -> Option<String> {
+    if server_type.trim().eq_ignore_ascii_case("Public") {
+        None
+    } else {
+        cookie
+    }
+}
+
+/// Uma página de servidores públicos (ou de amigos) do place. A pública vai
+/// sem cookie; a de amigos usa o da conta. Nada renova a sessão.
 #[tauri::command]
 async fn get_servers(
     state: tauri::State<'_, AccountStore>,
@@ -556,7 +602,7 @@ async fn get_servers(
     sort_order: Option<String>,
     exclude_full: Option<bool>,
 ) -> Result<api::roblox::ServersResponse, String> {
-    let cookie = optional_cookie(state.inner(), user_id);
+    let cookie = server_list_cookie(&server_type, optional_cookie(state.inner(), user_id));
     api::roblox::get_servers_page(
         place_id,
         &server_type,
@@ -612,13 +658,15 @@ async fn list_servers_ranked(
     preference: String,
     accounts: Option<usize>,
 ) -> Result<Vec<api::roblox::ServerData>, String> {
-    let cookie = optional_cookie(state.inner(), user_id);
+    // Lista pública: sem cookie (`server_list_cookie`). `state`/`user_id`
+    // ficam na assinatura porque a tela ainda os manda.
+    let _ = (&state, user_id);
     let preference = api::roblox::parse_server_preference(&preference);
     let accounts = accounts.unwrap_or(1).max(1);
 
     let servers = api::roblox::collect_servers_for(
         place_id,
-        cookie.as_deref(),
+        None,
         preference,
         accounts,
         api::roblox::BEST_FIT_MAX_PAGES,
@@ -722,7 +770,9 @@ async fn start_server_scan(
         return Err("Place ID inválido".to_string());
     }
     let budget = scan_page_budget(max_pages);
-    let cookie = optional_cookie(state.inner(), user_id);
+    // A lista pública vai sem cookie (`server_list_cookie`, 21/12/2026);
+    // `state`/`user_id` ficam porque a tela ainda os manda.
+    let _ = (&state, user_id);
     let preference = api::roblox::parse_server_preference(&preference);
     let accounts = accounts.unwrap_or(1).max(1);
 
@@ -741,7 +791,7 @@ async fn start_server_scan(
                 place_id,
                 "Public",
                 cursor.as_deref(),
-                cookie.as_deref(),
+                None,
                 preference.sort_order(),
                 true,
             )
@@ -860,6 +910,48 @@ fn scan_update(
 #[cfg(test)]
 mod server_scan_budget_tests {
     use super::*;
+
+    /// "Posso entrar?" por conta (um join com o cookie de cada uma): no máximo
+    /// 5 por clique, com 2–3 s sorteados entre elas (21/12/2026).
+    #[test]
+    fn the_access_check_asks_at_most_5_accounts_with_a_2_to_3_second_pause() {
+        let ids: Vec<i64> = (1..=9).collect();
+        assert_eq!(place_access_batch(ids), vec![1, 2, 3, 4, 5]);
+        assert_eq!(place_access_batch(vec![7, 8]), vec![7, 8]);
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..200 {
+            let ms = place_access_pause().as_millis() as u64;
+            assert!((2_000..=3_000).contains(&ms), "pausa = {ms} ms");
+            seen.insert(ms);
+        }
+        assert!(seen.len() > 1, "a pausa precisa variar");
+    }
+
+    /// Pedir o mínimo à Roblox (21/12/2026): a lista **pública** de servidores
+    /// funciona sem login, então vai sem cookie. Amigos e VIP precisam da conta.
+    #[test]
+    fn only_the_public_list_goes_without_the_cookie() {
+        assert_eq!(server_list_cookie("Public", Some("c".into())), None);
+        assert_eq!(server_list_cookie("public", Some("c".into())), None);
+        assert_eq!(server_list_cookie("Friends", Some("c".into())), Some("c".to_string()));
+        assert_eq!(server_list_cookie("VIP", Some("c".into())), Some("c".to_string()));
+        assert_eq!(server_list_cookie("Friends", None), None);
+    }
+
+    /// A varredura e a lista ranqueada só leem a lista pública: nenhuma lê o
+    /// cookie da conta.
+    #[test]
+    fn the_public_scans_never_read_the_account_cookie() {
+        let src = include_str!("account_api.rs").replace("\r\n", "\n");
+        for name in ["async fn start_server_scan(", "async fn list_servers_ranked("] {
+            let start = src.find(name).unwrap_or_else(|| panic!("{name} sumiu"));
+            let body = &src[start..];
+            let body = &body[..body.find("\n}\n").expect("fim da função")];
+            for forbidden in ["optional_cookie", "get_cookie", "read_without_refresh"] {
+                assert!(!body.contains(forbidden), "{name} usa {forbidden}");
+            }
+        }
+    }
 
     #[test]
     fn the_default_budget_is_used_when_nothing_is_asked() {
@@ -1107,9 +1199,31 @@ struct FriendsOnlineProgress {
     entry: Option<AccountFriends>,
 }
 
-/// Espaçamento default entre contas no lote. O rate limit da API de amigos é
-/// por conta **e** por IP, e todas as contas saem do mesmo IP.
-const FRIENDS_ONLINE_DELAY_MS: u64 = 350;
+/// Espaçamento mínimo entre contas no lote (era 350 ms). O rate limit da API
+/// de amigos é por conta **e** por IP, e todas as contas saem do mesmo IP —
+/// muitas leituras seguidas do mesmo IP ajudam o Roblox a ligar as contas.
+const FRIENDS_ONLINE_DELAY_MS: u64 = 2_000;
+/// Sorteio somado à pausa (0..=1 s): a rodada não sai num ritmo fixo.
+const FRIENDS_ONLINE_JITTER_MS: u64 = 1_000;
+
+/// Pausa entre duas contas: o pedido (ou o padrão), nunca abaixo de 2 s, mais
+/// `roll` reduzido a 0..=1 s. `Some(0)` desliga a pausa (testes).
+fn friends_pause_ms(delay_ms: Option<u64>, roll: u64) -> u64 {
+    match delay_ms {
+        Some(0) => 0,
+        requested => {
+            requested.unwrap_or(FRIENDS_ONLINE_DELAY_MS).max(FRIENDS_ONLINE_DELAY_MS)
+                + roll % (FRIENDS_ONLINE_JITTER_MS + 1)
+        }
+    }
+}
+
+/// Número sorteado para `friends_pause_ms` (sem RNG do SO, pausa sem sorteio).
+fn friends_pause_roll() -> u64 {
+    let mut bytes = [0u8; 8];
+    let _ = getrandom::fill(&mut bytes);
+    u64::from_le_bytes(bytes)
+}
 
 /// Amigos online de uma conta, ordenados (quem dá para entrar primeiro).
 ///
@@ -1142,8 +1256,6 @@ where
 {
     let ids = dedupe_friend_ids(user_ids);
     let total = ids.len();
-    let delay =
-        std::time::Duration::from_millis(delay_ms.unwrap_or(FRIENDS_ONLINE_DELAY_MS));
     let mut results: Vec<AccountFriends> = Vec::with_capacity(total);
 
     on_progress(0, total, None);
@@ -1160,8 +1272,10 @@ where
         on_progress(index + 1, total, Some(&entry));
         results.push(entry);
 
-        if index + 1 < total && !delay.is_zero() {
-            tokio::time::sleep(delay).await;
+        // Uma pausa sorteada (2–3 s) entre contas, nunca depois da última.
+        let pause = friends_pause_ms(delay_ms, friends_pause_roll());
+        if index + 1 < total && pause > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(pause)).await;
         }
     }
 
@@ -1217,11 +1331,28 @@ struct AccountAccess {
     error: Option<String>,
 }
 
-/// Pergunta, **uma conta por vez** e com a pausa da região, se cada conta
+/// Contas por clique no "posso entrar?" (21/12/2026: pedir o mínimo à
+/// Roblox). A tela manda no máximo isto; o corte aqui é a garantia.
+const PLACE_ACCESS_MAX_PER_CLICK: usize = 5;
+
+/// As contas que este clique pergunta: as primeiras [`PLACE_ACCESS_MAX_PER_CLICK`].
+fn place_access_batch(mut user_ids: Vec<i64>) -> Vec<i64> {
+    user_ids.truncate(PLACE_ACCESS_MAX_PER_CLICK);
+    user_ids
+}
+
+/// Pausa entre uma conta e a próxima: 2–3 s sorteados.
+fn place_access_pause() -> std::time::Duration {
+    let span = crate::data::random_timing::Span::new(2_000, Some(3_000));
+    std::time::Duration::from_millis(span.pick())
+}
+
+/// Pergunta, **uma conta por vez** e com 2–3 s entre elas, se cada conta
 /// pode entrar em `job_id`. Permissão costuma ser do place (regra de acesso
 /// do jogo, teleporte, VC) e não do servidor, então um servidor responde pela
 /// lista inteira — é o que deixa barato perguntar por todas as contas, em vez
 /// de só pela primeira como a verificação das regiões faz.
+/// No máximo [`PLACE_ACCESS_MAX_PER_CLICK`] contas por chamada.
 #[tauri::command]
 async fn check_place_access(
     state: tauri::State<'_, AccountStore>,
@@ -1229,11 +1360,11 @@ async fn check_place_access(
     place_id: i64,
     job_id: String,
 ) -> Result<Vec<AccountAccess>, String> {
-    let delay = std::time::Duration::from_millis(api::roblox::REGION_LOOKUP_DELAY_MS);
+    let user_ids = place_access_batch(user_ids);
     let mut out = Vec::with_capacity(user_ids.len());
     for (index, user_id) in user_ids.into_iter().enumerate() {
         if index > 0 {
-            tokio::time::sleep(delay).await;
+            tokio::time::sleep(place_access_pause()).await;
         }
         let access = match get_cookie(state.inner(), user_id) {
             Err(error) => AccountAccess { user_id, denied: false, error: Some(error) },
@@ -2240,76 +2371,134 @@ mod account_api_http_tests {
         assert_eq!(store.get_all().unwrap()[0].security_token, "no-refresh");
     }
 
+    // 20/12/2026: erro de sessão numa ação **não** renova a sessão sozinho. A
+    // renovação (`logoutfromallsessionsandreauthenticate`) derruba a conta em
+    // todo lugar (cliente aberto, celular, site) e o Roblox vê isso como
+    // anômalo. Agora a conta é marcada para "Entrar de novo" e pronto.
     #[tokio::test]
-    async fn run_with_session_retry_refreshes_once_and_retries_with_the_new_cookie() {
+    async fn a_dead_session_marks_the_account_for_relogin_and_never_signs_out_everywhere() {
         mount_csrf("retry-stale", "CSRF-RETRY-STALE").await;
         mount_signout("retry-stale", Some("retry-fresh"), 200).await;
         let store = store_with(9012, "retry-stale", "retry-refresh");
-
-        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-        let recorder = seen.clone();
-
-        let value = run_with_session_retry(&store, 9012, move |cookie| {
-            let recorder = recorder.clone();
-            async move {
-                recorder.lock().unwrap().push(cookie.clone());
-                if cookie == "retry-stale" {
-                    Err("Request failed with status 401".to_string())
-                } else {
-                    Ok(42)
-                }
-            }
-        })
-        .await
-        .unwrap();
-
-        assert_eq!(value, 42);
-        assert_eq!(
-            *seen.lock().unwrap(),
-            vec!["retry-stale".to_string(), "retry-fresh".to_string()]
-        );
-        assert_eq!(store.get_all().unwrap()[0].security_token, "retry-fresh");
-    }
-
-    #[tokio::test]
-    async fn run_with_session_retry_reports_relogin_when_the_retry_also_fails() {
-        mount_csrf("retry-doomed", "CSRF-RETRY-DOOMED").await;
-        mount_signout("retry-doomed", Some("retry-doomed-2"), 200).await;
-        let store = store_with(9013, "retry-doomed", "retry-doomed");
+        let before = store.get_all().unwrap().remove(0);
+        assert!(before.valid, "the fixture starts with a good session");
         let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counter = calls.clone();
 
-        let err = run_with_session_retry(&store, 9013, move |_cookie| {
+        let err = run_with_session_retry(&store, 9012, move |_cookie| {
             let counter = counter.clone();
             async move {
                 counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                Err::<(), String>("user is not authenticated".to_string())
+                Err::<(), String>("Request failed with status 401".to_string())
             }
         })
         .await
         .unwrap_err();
 
         assert_eq!(err, session_relogin_error());
-        assert_eq!(
-            calls.load(std::sync::atomic::Ordering::SeqCst),
-            2,
-            "the operation must be attempted exactly twice"
-        );
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1, "no second attempt");
+        let after = store.get_all().unwrap().remove(0);
+        assert_eq!(after.security_token, "retry-stale", "the cookie was not swapped by a renewal");
+        assert_eq!(after.last_attempted_refresh, before.last_attempted_refresh, "no renewal was attempted");
+        assert!(!after.valid, "the account is now marked for Log in again");
     }
 
+    /// `9002` com `subcode` 2 é a "sessão vinculada" do Roblox (cookie sem a
+    /// chave do aparelho). Renovar a sessão não resolve e é justamente o padrão
+    /// que o Roblox lê como cookie roubado: a conta vai para "Entrar de novo",
+    /// com um texto que diz o porquê, e nada é renovado.
     #[tokio::test]
-    async fn run_with_session_retry_reports_relogin_when_the_refresh_itself_is_unauthorized() {
-        mount_csrf("retry-refresh-401", "CSRF-RETRY-R401").await;
-        mount_signout("retry-refresh-401", None, 401).await;
-        let store = store_with(9014, "retry-refresh-401", "retry-refresh-401");
+    async fn a_bound_session_answer_asks_for_a_new_login_without_renewing() {
+        mount_csrf("retry-bound", "CSRF-RETRY-BOUND").await;
+        mount_signout("retry-bound", Some("retry-bound-fresh"), 200).await;
+        let store = store_with(9015, "retry-bound", "retry-bound");
+        let before = store.get_all().unwrap().remove(0);
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = calls.clone();
+        let bound = r#"Request failed (status 401): {"errors":[{"code":9002,"subcode":2,"message":"Unauthorized"}]}"#;
 
-        let err = run_with_session_retry(&store, 9014, |_cookie| async move {
-            Err::<(), String>("invalid cookie".to_string())
+        let err = run_with_session_retry(&store, 9015, move |_cookie| {
+            let counter = counter.clone();
+            async move {
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Err::<(), String>(bound.to_string())
+            }
         })
         .await
         .unwrap_err();
 
-        assert_eq!(err, session_relogin_error());
+        assert_eq!(err, bound_session_relogin_error());
+        assert!(err.contains("Re-login required"), "the screen reads this as a new login: {err}");
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let after = store.get_all().unwrap().remove(0);
+        assert_eq!(after.security_token, before.security_token, "nothing was renewed");
+        assert_eq!(after.last_attempted_refresh, before.last_attempted_refresh);
+        assert!(!after.valid, "the account is marked for Log in again");
+    }
+
+    #[test]
+    fn a_bound_session_is_told_apart_but_both_need_a_new_login() {
+        for text in [
+            r#"{"errors":[{"code":9002,"subcode":2,"message":"Unauthorized"}]}"#,
+            r#"[401 Unauthorized] {"errors":[{"code": 9002, "subcode": 2}]}"#,
+        ] {
+            assert!(is_bound_session_error(text), "{text}");
+            assert!(is_auth_session_error(text), "{text}");
+        }
+        for text in [
+            r#"{"errors":[{"code":9002,"subcode":0,"message":"Authentication token is missing"}]}"#,
+            r#"{"errors":[{"code":9002,"subcode":21}]}"#,
+            "error code 9002",
+            "status 401",
+        ] {
+            assert!(!is_bound_session_error(text), "{text}");
+        }
+        assert!(is_auth_session_error(r#"{"errors":[{"code":9002,"subcode":0}]}"#));
+        assert!(!is_auth_session_error(&bound_session_relogin_error()), "the ready-made text is not re-read as a signal");
+    }
+
+    /// Trava de regressão (20/12/2026): nenhum arquivo de `commands/` além deste
+    /// chama a renovação, então launch, Auto Rejoin, reconexão e lotes nunca
+    /// derrubam a conta em todas as sessões. Só o `refresh_cookie` explícito.
+    #[test]
+    fn nothing_outside_this_file_renews_a_session() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("commands");
+        let mut offenders = Vec::new();
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|e| e != "rs") || path.file_name().is_some_and(|n| n == "account_api.rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let production = &text[..text.find("#[cfg(test)]").unwrap_or(text.len())];
+            let calls = production
+                .lines()
+                .filter(|l| !l.trim_start().starts_with("//"))
+                .any(|l| l.contains("refresh_account_session(") || l.contains("log_out_other_sessions("));
+            if calls {
+                offenders.push(path.file_name().unwrap().to_string_lossy().into_owned());
+            }
+        }
+        assert!(offenders.is_empty(), "these files renew sessions: {offenders:?}");
+    }
+
+    /// O pedido de renovar, quando a pessoa faz, fica no log do launch — sem
+    /// cookie, só o id da conta.
+    #[tokio::test]
+    async fn an_explicit_renewal_leaves_a_line_in_the_log_without_secrets() {
+        mount_csrf("renew-log", "CSRF-RENEW-LOG").await;
+        mount_signout("renew-log", Some("RENEW-LOG-FRESH-COOKIE"), 200).await;
+        let store = store_with(9016, "renew-log", "renew-log");
+
+        refresh_account_session(&store, 9016).await.unwrap();
+
+        let lines: Vec<String> = log_msg::launch_log_since(None)
+            .into_iter()
+            .filter(|l| l.user_id == Some(9016))
+            .map(|l| format!("{} {}", l.step, l.message))
+            .collect();
+        assert!(lines.iter().any(|l| l.contains("signed out of all other sessions")), "{lines:?}");
+        assert!(lines.iter().all(|l| !l.contains("renew-log") && !l.contains("FRESH")), "{lines:?}");
     }
 
     #[tokio::test]
@@ -2769,6 +2958,22 @@ mod online_friends_batch_tests {
                 user_id,
             ))
             .unwrap();
+    }
+
+    /// Pausa entre contas na rodada de amigos (21/12/2026): 2–3 s sorteados,
+    /// nunca menos de 2 s; `Some(0)` continua sem pausa (testes).
+    #[test]
+    fn the_friends_pause_is_two_to_three_seconds_at_random() {
+        assert_eq!(super::friends_pause_ms(None, 0), 2_000);
+        assert_eq!(super::friends_pause_ms(None, 1_000), 3_000);
+        assert_eq!(super::friends_pause_ms(None, 1_001), 2_000, "the roll wraps inside the 1 s window");
+        assert_eq!(super::friends_pause_ms(Some(350), 500), 2_500, "a shorter request still waits 2 s at least");
+        assert_eq!(super::friends_pause_ms(Some(4_000), 0), 4_000, "a longer request is kept");
+        assert_eq!(super::friends_pause_ms(Some(0), 999), 0);
+        for roll in [0, 7, 999, u64::MAX] {
+            let ms = super::friends_pause_ms(None, roll);
+            assert!((2_000..=3_000).contains(&ms), "{ms}");
+        }
     }
 
     /// Uma conta responde, a outra devolve 500 e a terceira nem existe na

@@ -64,13 +64,21 @@ describe("AccountReportCard", () => {
     expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
   });
 
-  it("checks by itself once when the account was never checked, reusing the short caches", async () => {
+  it("never calls Roblox on open when the account was never checked: it waits for the button", async () => {
     backend(null);
     setStore({ accounts: [A] });
     render(<AccountReportCard account={A} />);
 
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("check_account_report", { userId: 7, fresh: false }));
+    await waitFor(() => expect(commands()).toContain("get_account_report"));
+    expect(await screen.findByText("Not checked yet")).toBeInTheDocument();
+    // Dá tempo a um efeito atrasado aparecer antes de afirmar que nada saiu.
+    await new Promise((r) => setTimeout(r, 30));
+    expect(commands()).not.toContain("check_account_report");
+
+    await userEvent.click(screen.getByRole("button", { name: "Check account" }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("check_account_report", { userId: 7, fresh: true }));
     expect(await screen.findByTestId("account-report-verdict")).toHaveTextContent("All good");
+    expect(commands().filter((c) => c === "check_account_report")).toHaveLength(1);
   });
 
   it("the button checks again from scratch", async () => {
@@ -123,6 +131,7 @@ describe("AccountReportCard", () => {
     const store = setStore({ accounts: [A] });
     backend(null, report({ session: { value: "invalid", error: null } }));
     render(<AccountReportCard account={A} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Check account" }));
 
     const row = await screen.findByTestId("account-report-session");
     expect(screen.getByTestId("account-report-verdict")).toHaveTextContent("Blocked");
@@ -141,6 +150,7 @@ describe("AccountReportCard", () => {
     });
     setStore({ accounts: [A] });
     const first = render(<AccountReportCard account={A} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Check account" }));
     await waitFor(() => expect(commands()).toContain("check_account_report"));
     first.unmount();
     render(<AccountReportCard account={A} />);
@@ -157,6 +167,7 @@ describe("AccountReportCard", () => {
       throw "This account is already being checked.";
     });
     render(<AccountReportCard account={A} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Check account" }));
 
     expect(await screen.findByTestId("account-report-error")).toHaveTextContent("This account is already being checked.");
     expect(screen.queryByTestId("account-report-verdict")).toBeNull();

@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 
 vi.mock("@tauri-apps/api/core", async () => (await import("../../test-utils/tauriMocks")).tauriCoreMock());
 
-import { ServersTab, type ServersTabProps } from "./ServersTab";
+import { ServersTab, clearServerListSnapshots, type ServersTabProps } from "./ServersTab";
 import { invokeMock, resetTauriMocks, setInvokeHandler } from "../../test-utils/tauriMocks";
 import type { ServerData } from "./types";
 
@@ -44,7 +44,10 @@ function renderTab(props: Partial<ServersTabProps> = {}) {
 
 const jobInput = () => screen.getByPlaceholderText("Job ID or private server link (optional)");
 
-beforeEach(resetTauriMocks);
+beforeEach(() => {
+  resetTauriMocks();
+  clearServerListSnapshots();
+});
 afterEach(cleanup);
 
 describe("ServersTab — manual join", () => {
@@ -146,6 +149,31 @@ describe("ServersTab — server list", () => {
     });
     renderTab({ refreshOnOpenSignal: 1 });
     expect(await screen.findByText("Auto")).toBeInTheDocument();
+  });
+
+  /**
+   * Pedir o mínimo à Roblox (21/12/2026): voltar para a aba mostra a última
+   * lista daquele place e não lê de novo; só o Refresh lê.
+   */
+  it("shows the last list when the tab comes back, and reads again only on Refresh", async () => {
+    setInvokeHandler((cmd) => {
+      if (cmd === "get_place_details") return [{ name: "Auto" }];
+      if (cmd === "get_servers") return { data: [makeServer({ id: "job-snap", playing: 7 })], nextPageCursor: null };
+      return undefined;
+    });
+    const serverCalls = () => invokeMock.mock.calls.filter((c) => c[0] === "get_servers").length;
+    renderTab({ refreshOnOpenSignal: 1 });
+    expect(await screen.findByText("7 players", { exact: false })).toBeInTheDocument();
+    expect(serverCalls()).toBe(1);
+    cleanup();
+
+    renderTab({ refreshOnOpenSignal: 2 });
+    expect(await screen.findByText("7 players", { exact: false })).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(serverCalls()).toBe(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(serverCalls()).toBe(2));
   });
 });
 

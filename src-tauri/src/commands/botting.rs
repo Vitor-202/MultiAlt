@@ -468,8 +468,8 @@ async fn launch_account_for_cycle(
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
 
-    let browser_tracker_id = get_or_create_browser_tracker_id(&account_store, user_id)?;
-    // The cycle is an action: it may renew the session. Only a rate limit is
+    let browser_tracker_id = account_browser_tracker_id(&account_store, user_id);
+    // A dead session is never renewed here (it asks for a new login). Only a rate limit is
     // worth another try, 4 s more each time.
     let mut ticket = None;
     let mut ticket_error = String::new();
@@ -556,6 +556,7 @@ async fn launch_account_for_cycle(
         return Err("Timed out waiting for Roblox process after launch".to_string());
     };
     // With its build, so the launch queue's version guard sees this client.
+    remember_browser_tracker_id(&account_store, user_id, &browser_tracker_id);
     tracker.track_with_version(user_id, pid, browser_tracker_id, botting_tracked_version(old_join, version_id));
     arm_recording_after_launch(user_id, now_ms());
     apply_windows_post_launch_profile(Some(app), &settings, profile, pid).await;

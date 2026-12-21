@@ -21,7 +21,6 @@ import type { AfkMode } from "./afkClickPoint";
 import {
   groupLabel,
   orderGroupKeys,
-  parseAccountDate,
   parseGroupName,
   parseGroupOrder,
   serializeGroupOrder,
@@ -142,6 +141,13 @@ import {
   lockedNoticeText,
 } from "./utils/robloxErrors";
 import { toneFromMessage, type ToastTone } from "./utils/toastTone";
+import {
+  IDLE_CHECK_FAILED_RETRY_MS,
+  IDLE_CHECK_UNKNOWN_PAUSE_MS,
+  nextIdleCheckDelayMs,
+  pickIdleAccountsToCheck,
+  sessionCheckOn,
+} from "./utils/idleSessionCheck";
 import { recordRecentGame, addRecentJob } from "./components/server-list/types";
 import { isUpdateVersionSkipped } from "./updateSkip";
 import { accountLabel, maskAccountName } from "./utils/accountName";
@@ -183,6 +189,23 @@ export const RECHECK_GAP_MS = 600;
  * sinal de automação. Objeto para os testes encurtarem a espera.
  */
 export const reloginPacing = { gapMs: 30_000 };
+
+/**
+ * Ritmo do "Refresh cookies" em lote (21/12/2026: pedir o mínimo à Roblox):
+ * no máximo 10 contas por clique e 5–10 s sorteados entre elas. Objeto para
+ * os testes encurtarem a espera.
+ */
+export const refreshCookiesPacing = { maxPerClick: 10, minGapMs: 5_000, maxGapMs: 10_000 };
+
+/** Contas já renovadas na rodada em curso do "Refresh cookies" (vários cliques). */
+const refreshCookiesRound = new Set<number>();
+
+/** A pausa antes da próxima conta do lote, sorteada na faixa do `refreshCookiesPacing`. */
+export function refreshCookiesGapMs(random: () => number = Math.random): number {
+  const { minGapMs, maxGapMs } = refreshCookiesPacing;
+  const span = Math.max(0, maxGapMs - minGapMs);
+  return minGapMs + Math.min(span, Math.floor(random() * (span + 1)));
+}
 import {
   type AppEdition,
   normalizeAppEdition,
@@ -194,6 +217,7 @@ import {
 import { PRO_COMPILED } from "./upgrade/compiledEdition";
 import { placeAccountsOrder } from "./utils/accountPlacement";
 import { rememberClientMemory } from "./utils/measuredClientMemory";
+import { localPresence } from "./utils/accountStatus";
 import { randomMaxFor } from "./utils/randomTiming";
 import {
   parseLockedGroups,
@@ -1145,13 +1169,12 @@ export function useStore(): StoreValue {
 }
 
 
-/** Uma linha de `get_presence` (o backend antigo mandava em snake_case). */
-type PresenceRow = {
-  userId?: number;
-  user_id?: number;
-  userPresenceType?: number;
-  user_presence_type?: number;
-};
+/** Os dois mapas de presença dizem o mesmo? (evita trocar o estado à toa) */
+function samePresence(a: ReadonlyMap<number, number>, b: ReadonlyMap<number, number>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [userId, value] of a) if (b.get(userId) !== value) return false;
+  return true;
+}
 
 /**
  * O status de quando o backend avisa que parou o Auto Rejoin sem a tela ter
@@ -2125,11 +2148,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return refreshed;
   }
 
+  /**
+   * "Refresh cookies" em lote. Pedir o mínimo à Roblox (21/12/2026): cada
+   * refresh é uma escrita com o cookie, então no máximo
+   * `refreshCookiesPacing.maxPerClick` contas por clique (as outras ficam no
+   * relatório como "para o próximo clique") e 5–10 s sorteados entre elas.
+   */
   async function refreshCookies(userIds: number[]) {
-    const ids = Array.from(new Set(userIds));
-    if (ids.length === 0) return;
-    startActionReport("refresh-cookies", tr("Refresh cookies"), ids);
+    const all = Array.from(new Set(userIds));
+    if (all.length === 0) return;
+    // O clique seguinte continua de onde o anterior parou; quando não sobra
+    // ninguém da rodada, recomeça do começo.
+    let pending = all.filter((id) => !refreshCookiesRound.has(id));
+    if (pending.length === 0) {
+      refreshCookiesRound.clear();
+      pending = all;
+    }
+    const ids = pending.slice(0, refreshCookiesPacing.maxPerClick);
+    const left = pending.slice(ids.length);
+    for (const id of ids) refreshCookiesRound.add(id);
+    if (left.length === 0) refreshCookiesRound.clear();
+    startActionReport("refresh-cookies", tr("Refresh cookies"), pending);
     const loginDetail = tr("Roblox ended this session. Sign in again to use the account.");
+    for (const userId of left) {
+      patchActionRow({
+        userId,
+        outcome: "skipped",
+        detail: tr("Left for the next click: click Refresh cookies again"),
+      });
+    }
     for (const [index, userId] of ids.entries()) {
       patchActionRow({ userId, outcome: "running" });
       try {
@@ -2143,11 +2190,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             : failureRow(userId, e, loginDetail)
         );
       }
-      // O mesmo ritmo de antes: cada refresh é uma escrita no Roblox.
-      if (index + 1 < ids.length) await new Promise((r) => setTimeout(r, 2000));
+      // Cada refresh é uma escrita no Roblox: 5–10 s sorteados (eram 2 s).
+      if (index + 1 < ids.length) await new Promise((r) => setTimeout(r, refreshCookiesGapMs()));
     }
     await loadAccounts();
     finishActionReport();
+    if (left.length > 0) {
+      addToast(
+        tr("{{count}} account(s) were left for the next click (at most {{max}} per click).", {
+          count: left.length,
+          max: refreshCookiesPacing.maxPerClick,
+        })
+      );
+    }
   }
 
   async function recheckInvalidAccounts() {
@@ -4225,80 +4280,90 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const accountIdsKey = accounts.map((a) => a.UserID).join(",");
 
   // ── Presença (com `General.ShowPresence`) ────────────────────────────────
+  // Desde 21/12/2026 não pergunta nada ao Roblox: a leitura periódica de todas as
+  // contas (`get_presence` a cada `PresenceUpdateRate` min, com o cookie de uma
+  // delas) ligava as contas da pessoa umas às outras, e o "Account locked" vinha
+  // disso. Agora sai só dos clientes que o app acompanha neste PC
+  // (`localPresence`): em jogo pelo log = 2; sem cliente aqui = sem entrada.
+  // `PresenceUpdateRate` ficou sem efeito (a chave continua no ini, inofensiva).
   const showPresence = settings?.General?.ShowPresence === "true";
-  const presenceRateMinutes = parseInt(settings?.General?.PresenceUpdateRate ?? "", 10) || 5;
   useEffect(() => {
-    if (!initialized || needsPassword) return;
-    if (!showPresence) {
-      setPresenceByUserId(new Map());
-      return;
-    }
-    const ids = accountIdsKey ? accountIdsKey.split(",").map(Number) : [];
-    let cancelled = false;
-    const readPresence = async () => {
-      try {
-        const next = new Map<number, number>();
-        for (let from = 0; from < ids.length; from += 100) {
-          const rows = await invoke<PresenceRow[]>("get_presence", { userIds: ids.slice(from, from + 100) });
-          for (const row of Array.isArray(rows) ? rows : []) {
-            const userId = row.userId ?? row.user_id;
-            if (typeof userId === "number") next.set(userId, row.userPresenceType ?? row.user_presence_type ?? 0);
-          }
-        }
-        if (!cancelled) setPresenceByUserId(next);
-      } catch {
-        // Presença é só informativa: a falha não muda nada na tela.
-      }
-    };
-    void readPresence();
-    const timer = window.setInterval(() => void readPresence(), Math.max(30_000, presenceRateMinutes * 60_000));
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [initialized, needsPassword, showPresence, presenceRateMinutes, accountIdsKey]);
+    const next = showPresence ? localPresence(launchedByProgram, clientHealth) : new Map<number, number>();
+    // `clientHealth` é um Map novo a cada 2,5 s: só troca o estado quando muda.
+    setPresenceByUserId((prev) => (samePresence(prev, next) ? prev : next));
+  }, [showPresence, launchedByProgram, clientHealth]);
 
-  // ── Refresh automático de cookie ─────────────────────────────────────────
-  // Derruba as outras sessões da conta (CLAUDE.md): só conta parada há 20 dias,
-  // sem tentativa há 7, e nunca com o cliente aberto (D4). Uma passada por vez.
-  const cookieRefreshOn = settings?.General?.AutoCookieRefresh !== "false";
+  // ── Conferência automática de sessão ─────────────────────────────────────
+  // Só LÊ: conta parada há 20 dias ou mais tem a sessão conferida e, se o Roblox não a
+  // aceita mais, ganha a marca "Entrar de novo". Nunca renova: renovar a sessão derruba a
+  // conta de todas as outras sessões e, em sequência e do mesmo IP, é a maior suspeita do
+  // "Account locked" (21/12/2026). A renovação é só do botão que a pessoa clica.
+  // Uma conta por volta, a cada ~5 min (4 a 6); um "unknown" do Roblox (429, rede, 5xx)
+  // pausa as voltas por 30 min. O interruptor é o mesmo da conferência de 12 h
+  // (`AutoSessionCheck`, mais o antigo `AutoCookieRefresh`).
+  const cookieRefreshOn = sessionCheckOn(settings?.General?.AutoSessionCheck, settings?.General?.AutoCookieRefresh);
   const cookiePassRunningRef = useRef(false);
   useEffect(() => {
     if (!initialized || needsPassword || !cookieRefreshOn) return;
     let cancelled = false;
-    const runPass = async () => {
+    let timer: number | undefined;
+    let pausedUntil = 0;
+    const failedAt = new Map<number, number>();
+    const KEY = "ram.idleSessionCheck";
+    const readChecked = (): Map<number, number> => {
+      try {
+        return new Map(Object.entries(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, number>).map(([k, v]) => [Number(k), v]));
+      } catch {
+        return new Map();
+      }
+    };
+    const runRound = async () => {
       if (cookiePassRunningRef.current) return;
+      const now = Date.now();
+      if (now < pausedUntil) return;
       cookiePassRunningRef.current = true;
       try {
-        let first = true;
-        for (const account of accountsRef.current) {
-          if (cancelled) return;
-          const now = Date.now();
-          if (account.Fields?.NoCookieRefresh === "true") continue;
-          if (launchedRef.current.has(account.UserID)) continue;
-          if (presenceRef.current.get(account.UserID) === 2) continue;
-        const daysSinceUse = (now - parseAccountDate(account.LastUse).getTime()) / 86400000;
-          if (daysSinceUse < 20) continue;
-          const daysSinceTry =
-          (now - parseAccountDate(account.LastAttemptedRefresh).getTime()) / 86400000;
-          if (daysSinceTry < 7) continue;
-          if (!first) await new Promise((resolve) => setTimeout(resolve, 5000));
-          first = false;
-          if (cancelled) return;
-          try {
-            await refreshCookie(account.UserID);
-          } catch {
-            // D7: a conta que falhou fica para a próxima passada; as outras seguem.
+        const lastCheckedAt = readChecked();
+        const inGame = new Set<number>();
+        presenceRef.current.forEach((presence, userId) => {
+          if (presence === 2) inGame.add(userId);
+        });
+        const userId = pickIdleAccountsToCheck(accountsRef.current, {
+          now,
+          running: new Set(launchedRef.current.keys()),
+          inGame,
+          lastCheckedAt,
+        }).find((id) => now - (failedAt.get(id) ?? -Infinity) >= IDLE_CHECK_FAILED_RETRY_MS);
+        if (userId === undefined || cancelled) return;
+        try {
+          const answer = await invoke<{ outcome?: string }>("recheck_account_session", { userId });
+          // "unknown" = o Roblox não respondeu direito (429, rede, 5xx): não houve conferência.
+          // Não anota e pausa as voltas, como a conferência de 12 h encerra a rodada num 429.
+          if (answer?.outcome === "unknown") {
+            pausedUntil = Date.now() + IDLE_CHECK_UNKNOWN_PAUSE_MS;
+            return;
           }
+          lastCheckedAt.set(userId, Date.now());
+          localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(lastCheckedAt)));
+        } catch {
+          // A conta que falhou fica de fora por 1 h; as outras seguem nas próximas voltas.
+          failedAt.set(userId, Date.now());
         }
+        if (!cancelled) await loadAccounts();
       } finally {
         cookiePassRunningRef.current = false;
       }
     };
-    const timer = window.setInterval(() => void runPass(), 5 * 60_000);
+    const schedule = () => {
+      timer = window.setTimeout(async () => {
+        await runRound();
+        if (!cancelled) schedule();
+      }, nextIdleCheckDelayMs(Math.random()));
+    };
+    schedule();
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialized, needsPassword, cookieRefreshOn, accountIdsKey]);

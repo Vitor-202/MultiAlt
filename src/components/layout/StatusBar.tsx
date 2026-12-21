@@ -58,18 +58,12 @@ export function StatusBar() {
 
   const showPresence = settings?.General?.ShowPresence === "true";
 
-  const presence = useMemo(() => {
-    let online = 0;
-    let inGame = 0;
-    let studio = 0;
-    for (const account of accounts) {
-      const state = presenceByUserId.get(account.UserID) ?? 0;
-      if (state === 3) studio += 1;
-      else if (state >= 2) inGame += 1;
-      else if (state === 1) online += 1;
-    }
-    return { online, inGame, studio };
-  }, [accounts, presenceByUserId]);
+  // Presença só local desde 21/12/2026 (store.tsx, `localPresence`): o mapa tem
+  // só quem está em jogo neste PC. "Online" e "Studio" vinham do Roblox e saíram.
+  const inGameCount = useMemo(
+    () => accounts.filter((account) => (presenceByUserId.get(account.UserID) ?? 0) === 2).length,
+    [accounts, presenceByUserId]
+  );
 
   const shownCount = useMemo(() => groups.reduce((sum, group) => sum + group.accounts.length, 0), [groups]);
 
@@ -92,7 +86,6 @@ export function StatusBar() {
       { kind: "launched", label: t("launched") },
       { kind: "online", label: t("online") },
       { kind: "ingame", label: t("in game") },
-      { kind: "studio", label: t("studio") },
     ];
     if (accounts.some((account) => Boolean(account.HumanCheckAt))) {
       entries.push({ kind: "humancheck", label: t("human check") });
@@ -168,9 +161,7 @@ export function StatusBar() {
 
         {showPresence ? (
           <>
-            <Count value={presence.online} label={t("online")} dot={STATUS_COLORS.online} />
-            <Count value={presence.inGame} label={t("in game")} dot={STATUS_COLORS.ingame} />
-            <Count value={presence.studio} label={t("studio")} dot={STATUS_COLORS.studio} />
+            <Count value={inGameCount} label={t("in game")} dot={STATUS_COLORS.ingame} />
           </>
         ) : null}
 

@@ -106,7 +106,6 @@ const IDENTICAL_BY_DESIGN_PT = new Set<string>([
   "Web Server",
   "Watcher",
   "online",
-  "studio",
   "Multi Roblox",
   // Nome da funcionalidade na tela; traduzir "Auto Rejoin" isolado criaria um
   // segundo nome para a mesma coisa.
@@ -312,7 +311,6 @@ const IDENTICAL_BY_DESIGN_ES = new Set<string>([
   "Web Server",
   "Watcher",
   "auto rejoin",
-  "studio",
   "Multi Roblox",
   "Auto Rejoin",
   "OK",

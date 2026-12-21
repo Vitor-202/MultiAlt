@@ -9,8 +9,8 @@
 // **Grátis e PRO** desde 03/12/2026 (dono: "pode deixar isso no gratuito
 // tbm"; nasceu PRO na e1336499). Roda nas duas builds sem perguntar à licença.
 // Ligado por padrão (`General.AutoSessionCheck`), intervalo em
-// `General.AutoSessionCheckMinutes` (padrão 720 = 12 h desde 06/12/2026, de 15
-// a 1440), com variação de até 20% para cada lado.
+// `General.AutoSessionCheckMinutes` (padrão 10080 = 7 dias desde a 3.3.1, 12 h desde 06/12/2026, de 15
+// a 20160), com variação de até 20% para cada lado.
 //
 // Menos pedidos (investigação das contas trancadas, 06/12/2026): a hora da
 // última rodada fica gravada (`General.AutoSessionCheckLastRun`), então abrir o
@@ -39,9 +39,11 @@ static ACCOUNT_CHECK_RUNNING: AtomicBool = AtomicBool::new(false);
 const SESSION_WATCH_FIRST_DELAY: std::time::Duration = std::time::Duration::from_secs(90);
 /// De quanto em quanto tempo o laço olha se está na hora (o intervalo vale sem reiniciar).
 const SESSION_WATCH_TICK: std::time::Duration = std::time::Duration::from_secs(60);
-/// Entre uma conta e a próxima.
-const SESSION_WATCH_PACE: std::time::Duration = std::time::Duration::from_secs(2);
-const SESSION_WATCH_DEFAULT_MINUTES: u64 = 720;
+/// Entre uma conta e a próxima: de 5 a 10 s, sorteado a cada rodada.
+fn session_watch_pace(random: u64) -> std::time::Duration {
+    std::time::Duration::from_millis(5_000 + random % 5_001)
+}
+const SESSION_WATCH_DEFAULT_MINUTES: u64 = 10_080;
 /// Onde fica a hora (Unix s) da última rodada. Não é opção da tela.
 const SESSION_WATCH_LAST_RUN_KEY: &str = "AutoSessionCheckLastRun";
 /// Conta usada há menos que isso não é perguntada.
@@ -49,7 +51,7 @@ const SESSION_WATCH_RECENT_USE: chrono::Duration = chrono::Duration::hours(6);
 /// Conta mais nova que isso no Roblox não é perguntada.
 const SESSION_WATCH_MIN_AGE: chrono::Duration = chrono::Duration::days(3);
 const SESSION_WATCH_MIN_MINUTES: u64 = 15;
-const SESSION_WATCH_MAX_MINUTES: u64 = 1440;
+const SESSION_WATCH_MAX_MINUTES: u64 = 20_160;
 /// Respostas "não sei" seguidas (rede, 5xx) que encerram a rodada.
 const SESSION_WATCH_UNKNOWN_STREAK: u32 = 3;
 
@@ -82,6 +84,18 @@ fn session_watch_due(last_run: &str, now_secs: i64, interval: std::time::Duratio
 /// Roda? Ligado por padrão: só "false" desliga. Não depende da licença.
 fn session_watch_runs(setting: &str) -> bool {
     setting.trim() != "false"
+}
+
+/// O interruptor único da conferência de sessão. `AutoSessionCheck` manda: "false" desliga
+/// e "true" liga, venha o antigo `AutoCookieRefresh` como vier (ele nasce "true" para todo
+/// mundo, então não pode religar quem desligou). Sem nada no novo, vale o antigo: só o
+/// "false" explícito dele desliga. A tela grava os dois juntos.
+fn session_check_on(session_check: &str, legacy_idle_check: &str) -> bool {
+    match session_check.trim() {
+        "false" => false,
+        "true" => true,
+        _ => session_watch_runs(legacy_idle_check),
+    }
 }
 
 /// O que uma resposta faz com a conta.
@@ -340,7 +354,10 @@ fn session_watch_console_line(dead: bool) -> LogMsg {
 
 fn session_watch_enabled(app: &tauri::AppHandle) -> bool {
     let settings = app.state::<SettingsStore>();
-    session_watch_runs(&settings.get_string("General", "AutoSessionCheck"))
+    session_check_on(
+        &settings.get_string("General", "AutoSessionCheck"),
+        &settings.get_string("General", "AutoCookieRefresh"),
+    )
 }
 
 /// O laço: espera o respiro do começo e, depois, a cada `SESSION_WATCH_TICK`
@@ -381,7 +398,7 @@ fn start_session_watch(app: tauri::AppHandle) {
                     store.inner(),
                     targets,
                     api::http_client::client(),
-                    SESSION_WATCH_PACE,
+                    session_watch_pace(os_random_u64()),
                     move || session_watch_enabled(&keep_app) && !ACCOUNT_CHECK_RUNNING.load(Ordering::SeqCst),
                 )
                 .await;
@@ -449,18 +466,49 @@ mod session_watch_tests {
         assert!(!production.contains(concat!("is_pro", "_active")), "the watch never asks the licence");
     }
 
-    /// Investigação das contas trancadas (06/12/2026): o padrão passou de 1 h
-    /// para 12 h. Quem gravou um intervalo continua com o dele.
+    /// Investigação das contas trancadas: o padrão passou de 1 h para 12 h
+    /// (06/12/2026) e para 7 dias na 3.3.1. Quem gravou um intervalo continua com o dele.
     #[test]
-    fn the_interval_defaults_to_twelve_hours_and_stays_between_15_minutes_and_a_day() {
-        assert_eq!(session_watch_minutes(""), 720);
-        assert_eq!(session_watch_minutes("abc"), 720);
+    fn the_interval_defaults_to_seven_days_and_stays_between_15_minutes_and_two_weeks() {
+        assert_eq!(session_watch_minutes(""), 10_080);
+        assert_eq!(session_watch_minutes("abc"), 10_080);
         assert_eq!(session_watch_minutes("5"), 15);
         assert_eq!(session_watch_minutes("30"), 30, "a stored value survives");
-        assert_eq!(session_watch_minutes("60"), 60, "the old default someone saved survives");
-        assert_eq!(session_watch_minutes("99999"), 1440);
+        assert_eq!(session_watch_minutes("720"), 720, "the old default someone saved survives");
+        assert_eq!(session_watch_minutes("1440"), 1440, "the old ceiling someone saved survives");
+        assert_eq!(session_watch_minutes("99999"), 20_160);
         let defaults = include_str!("../data/settings/default_keys.json");
         assert!(!defaults.contains("AutoSessionCheckMinutes"), "absent means the new default");
+    }
+
+    /// Um interruptor só (21/12/2026): a conferência de contas paradas (que já foi
+    /// `AutoCookieRefresh`) e esta de 7 dias ficam sob `AutoSessionCheck`. O antigo nasce
+    /// "true" para todo mundo (`default_keys.json`), então na 3.3.1 ele **não** religa quem
+    /// desligou a conferência de propósito.
+    #[test]
+    fn one_switch_never_turns_the_check_back_on_for_anyone_who_switched_it_off() {
+        // De fábrica: nada gravado, ou só o antigo no padrão.
+        assert!(session_check_on("", ""), "both absent: on");
+        assert!(session_check_on("", "true"), "factory: the old key is born true");
+        // Desligou de propósito: o antigo em true (padrão) não o religa.
+        assert!(!session_check_on("false", "true"), "explicit off stays off");
+        assert!(!session_check_on("false", ""));
+        assert!(!session_check_on("false", "false"));
+        // Só o antigo desligado, sem nada no novo.
+        assert!(!session_check_on("", "false"));
+        // O novo ligado de propósito vence.
+        assert!(session_check_on("true", "false"));
+        assert!(session_check_on("true", "true"));
+    }
+
+    /// Entre uma conta e outra da rodada de 7 dias: de 5 a 10 s (dono, 21/12/2026).
+    #[test]
+    fn the_pause_between_accounts_is_five_to_ten_seconds() {
+        for r in [0u64, 1, u64::MAX / 2, u64::MAX - 1, u64::MAX] {
+            let pace = session_watch_pace(r);
+            assert!(pace >= std::time::Duration::from_secs(5) && pace <= std::time::Duration::from_secs(10), "{pace:?}");
+        }
+        assert_ne!(session_watch_pace(0), session_watch_pace(u64::MAX / 2));
     }
 
     /// A rodada não cai sempre no mesmo minuto: o intervalo varia até 20% para

@@ -41,6 +41,23 @@ export const FIND_PLAYER_MAX_PAGES = 50;
 const SKELETON_ROWS = 6;
 const REGION_ERROR_CHARS = 60;
 
+/**
+ * A última lista lida de cada place, nesta sessão do app. Voltar para a aba
+ * mostra isto e não lê de novo (21/12/2026: pedir o mínimo à Roblox); só o
+ * Refresh lê. Só um place por vez: é o que a tela mostra.
+ */
+interface ServerListSnapshot {
+  placeId: number;
+  servers: ServerData[];
+  name: string | null;
+}
+let lastSnapshot: ServerListSnapshot | null = null;
+
+/** Para os testes: esquece a última lista. */
+export function clearServerListSnapshots(): void {
+  lastSnapshot = null;
+}
+
 /** How full a server is, for the meter colour. */
 function fillLevel(playing: number, max: number): "open" | "busy" | "full" {
   const ratio = max > 0 ? playing / max : 0;
@@ -138,22 +155,27 @@ export function ServersTab({
     setLoading(true);
     setServers([]);
     setRegions(new Map());
+    let placeName: string | null = null;
     try {
       const found = await invoke<PlaceDetails[]>("get_place_details", { placeIds: [pid], userId });
       const name = Array.isArray(found) ? found[0]?.name : undefined;
+      if (name) placeName = name;
       if (alive.current && name) setDetails({ placeId: pid, name });
     } catch {
       // The name is optional; the list still loads.
     }
     try {
       let cursor: string | null = null;
+      const read: ServerData[] = [];
       do {
         const page: ServersResponse = await fetchPage(pid, cursor);
         if (!alive.current) return;
         const rows = Array.isArray(page?.data) ? page.data : [];
+        read.push(...rows);
         setServers((prev) => [...prev, ...rows]);
         cursor = page?.nextPageCursor ?? null;
       } while (cursor && !stopLoad.current);
+      lastSnapshot = { placeId: pid, servers: read, name: placeName };
     } catch (e) {
       if (alive.current) addToast(tr("Loading the servers failed: {{error}}", { error: String(e) }));
     } finally {
@@ -162,12 +184,20 @@ export function ServersTab({
   }
 
   // The dialog bumps the signal when it opens (and the tab remounts on every
-  // switch), so the list loads each time this tab shows with a valid place.
+  // switch). With a list already read for this place, it comes back as it was
+  // and nothing is read again (21/12/2026: ask Roblox as little as possible);
+  // only Refresh reads. The first visit of a place reads once.
   const loadedSignal = useRef(0);
   useEffect(() => {
     if (refreshOnOpenSignal <= 0 || refreshOnOpenSignal === loadedSignal.current) return;
     if (validPlace === null) return;
     loadedSignal.current = refreshOnOpenSignal;
+    const snapshot = lastSnapshot;
+    if (snapshot && snapshot.placeId === validPlace) {
+      setServers(snapshot.servers);
+      if (snapshot.name) setDetails({ placeId: validPlace, name: snapshot.name });
+      return;
+    }
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshOnOpenSignal, validPlace]);

@@ -259,6 +259,12 @@ pub struct PickedServer {
     pub region_fallback: bool,
 }
 
+/// Quantos servidores a escolha com filtro de região pode consultar: o pedido
+/// da tela, no máximo [`REGION_LOOKUP_MAX`] (cada um é um join com o cookie).
+pub fn region_lookup_budget(max_lookups: usize) -> usize {
+    max_lookups.min(REGION_LOOKUP_MAX).max(1)
+}
+
 fn picked_from(server: &ServerData, region: Option<ServerRegion>, fallback: bool) -> PickedServer {
     PickedServer {
         job_id: server.id.clone(),
@@ -285,14 +291,9 @@ pub async fn pick_server(
     region_template: &str,
     max_lookups: usize,
 ) -> Result<PickedServer, String> {
-    let servers = collect_servers_for(
-        place_id,
-        Some(security_token),
-        preference,
-        accounts,
-        BEST_FIT_MAX_PAGES,
-    )
-    .await?;
+    // A lista pública funciona sem login: vai sem o cookie da conta (pedir o
+    // mínimo à Roblox, 21/12/2026). Só a consulta de região, abaixo, é da conta.
+    let servers = collect_servers_for(place_id, None, preference, accounts, BEST_FIT_MAX_PAGES).await?;
     let ranked = rank_servers(&servers, preference, accounts);
     if ranked.is_empty() {
         return Err("No public server with room was found".to_string());
@@ -310,14 +311,17 @@ pub async fn pick_server(
         return Ok(picked_from(chosen, None, false));
     }
 
-    let budget = max_lookups.min(REGION_LOOKUP_MAX).max(1);
-    for server in ranked.iter().take(budget) {
+    let budget = region_lookup_budget(max_lookups).min(ranked.len());
+    for (index, server) in ranked.iter().take(budget).enumerate() {
         let region =
             resolve_server_region(security_token, place_id, &server.id, region_template).await;
         if region_matches(&region, wanted) {
             return Ok(picked_from(server, Some(region), false));
         }
-        tokio::time::sleep(std::time::Duration::from_millis(REGION_LOOKUP_DELAY_MS)).await;
+        // 1,5–2 s sorteados entre consultas; nenhuma pausa depois da última.
+        if index + 1 < budget {
+            tokio::time::sleep(region_lookup_pause(REGION_LOOKUP_DELAY_MS)).await;
+        }
     }
 
     // Nada na região pedida dentro do teto: devolve o melhor disponível
@@ -1520,6 +1524,35 @@ mod server_pick_http_tests {
         .expect("servidor");
         assert_eq!(picked.job_id, "ideal");
         assert_eq!(picked.playing, 7);
+    }
+
+    /// Pedir o mínimo à Roblox (21/12/2026): a lista pública funciona sem
+    /// login, então a escolha do servidor lê a lista **sem** o cookie da conta.
+    /// Só a consulta de região (join) usa o cookie.
+    #[tokio::test]
+    async fn the_public_server_list_is_read_without_the_account_cookie() {
+        mount_csrf("pick-anon", "csrf-pick-anon").await;
+        Mock::given(method("GET"))
+            .and(path(mock_path("games", "/v1/games/7401/servers/Public")))
+            .and(|req: &wiremock::Request| !req.headers.contains_key("cookie"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": [server_json("anonimo", 3, 30)],
+                "nextPageCursor": null
+            })))
+            .mount(mock_server().await)
+            .await;
+
+        let picked = pick_server("pick-anon", 7401, ServerPreference::Emptiest, 1, "", TEMPLATE, 10)
+            .await
+            .expect("a lista sem cookie basta");
+        assert_eq!(picked.job_id, "anonimo");
+    }
+
+    #[test]
+    fn the_region_lookups_of_a_pick_never_pass_the_cap() {
+        assert_eq!(region_lookup_budget(100), REGION_LOOKUP_MAX);
+        assert_eq!(region_lookup_budget(0), 1);
+        assert_eq!(region_lookup_budget(3), 3);
     }
 
     /// Conferência do servidor do lote contra o mock: a lista mostra o atual

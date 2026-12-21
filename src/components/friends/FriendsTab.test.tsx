@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/core", async () => (await import("../../test-utils/taur
 vi.mock("@tauri-apps/api/event", async () => (await import("../../test-utils/tauriMocks")).tauriEventMock());
 
 import { FriendsTab } from "./FriendsTab";
+import { FRIENDS_REQUEST_DELAY_MS, FRIENDS_ROUND_MIN_INTERVAL_MS, friendsRoundIsFresh } from "./friendsData";
 import { resetFriendHoverCachesForTests } from "./FriendHoverCard";
 import { defaultSettings, makeAccount, renderWithStore } from "../../test-utils/renderWithStore";
 import {
@@ -113,7 +114,16 @@ describe("FriendsTab — grouping", () => {
     await waitFor(() => expect(callsFor("get_online_friends_for_accounts")).toHaveLength(1));
     const args = (callsFor("get_online_friends_for_accounts")[0][1] ?? {}) as Record<string, unknown>;
     expect(args.userIds).toEqual([1001, 1002]);
-    expect(typeof args.delayMs).toBe("number");
+    // 2 s entre contas (o backend sorteia até +1 s em cima).
+    expect(args.delayMs).toBe(FRIENDS_REQUEST_DELAY_MS);
+    expect(FRIENDS_REQUEST_DELAY_MS).toBe(2_000);
+  });
+
+  it("a full round counts as fresh for 2 min", () => {
+    expect(FRIENDS_ROUND_MIN_INTERVAL_MS).toBe(120_000);
+    expect(friendsRoundIsFresh(undefined, 1_000)).toBe(false);
+    expect(friendsRoundIsFresh(0, 119_999)).toBe(true);
+    expect(friendsRoundIsFresh(0, 120_000)).toBe(false);
   });
 
   it("masks the user's own account names but never the friends' names", async () => {
@@ -496,12 +506,41 @@ describe("FriendsTab — progressive loading", () => {
  * na hora e atualiza por trás.
  */
 describe("FriendsTab — cache across tab switches", () => {
-  it("coming back shows the last list at once and refreshes in the background", async () => {
+  it("coming back within 2 min shows the last list and asks nothing", async () => {
     setFriends([group(1001, [friend({ userId: 7001 })]), group(1002, [])]);
     const first = renderTab();
     await screen.findByTestId("friend-1001-7001");
     first.unmount();
 
+    renderTab();
+
+    // Já no primeiro desenho, sem esperar o backend.
+    expect(screen.getByTestId("friend-1001-7001")).toBeInTheDocument();
+    expect(screen.queryByTestId("friends-pending-1001")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("friends-updating-1001")).not.toBeInTheDocument();
+    // Uma rodada inteira por 2 min no máximo: a volta não pergunta de novo.
+    await act(async () => {});
+    expect(callsFor("get_online_friends_for_accounts")).toHaveLength(1);
+  });
+
+  it("Reload still asks again within the 2 min", async () => {
+    setFriends([group(1001, []), group(1002, [])]);
+    const first = renderTab();
+    await waitFor(() => expect(callsFor("get_online_friends_for_accounts")).toHaveLength(1));
+    first.unmount();
+    renderTab();
+    await userEvent.click(screen.getByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(callsFor("get_online_friends_for_accounts")).toHaveLength(2));
+  });
+
+  it("coming back after 2 min shows the last list at once and refreshes in the background", async () => {
+    setFriends([group(1001, [friend({ userId: 7001 })]), group(1002, [])]);
+    const first = renderTab();
+    await screen.findByTestId("friend-1001-7001");
+    first.unmount();
+
+    const later = Date.now() + FRIENDS_ROUND_MIN_INTERVAL_MS + 1;
+    vi.spyOn(Date, "now").mockReturnValue(later);
     let finish: (rows: AccountFriends[]) => void = () => {};
     setInvokeHandler((cmd) => {
       if (cmd === "get_online_friends_for_accounts") {
@@ -524,6 +563,7 @@ describe("FriendsTab — cache across tab switches", () => {
     expect(await screen.findByTestId("friend-1001-7005")).toBeInTheDocument();
     expect(screen.queryByTestId("friend-1001-7001")).not.toBeInTheDocument();
     expect(screen.queryByTestId("friends-updating-1001")).not.toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 
   it("does not reuse the list of a different selection", async () => {

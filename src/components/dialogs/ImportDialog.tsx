@@ -56,6 +56,14 @@ interface CookieRequest {
   position: number;
 }
 
+/** Pausa entre um login `usuário:senha` e o próximo na importação (3.3.1): 8 s fixos (decisão do dono; eram 15 a 30 s sorteados). */
+export const USERPASS_PAUSE_SECONDS = 8;
+
+/**
+ * Pausa entre um login `usuário:senha` e o próximo (3.3.1): `null` = 8 s fixos. Exportada para o teste encurtar (0 = sem pausa).
+ */
+export const IMPORT_PAUSE_SECONDS: { value: number | null } = { value: null };
+
 const RESTRICTED_PREFIX = "Roblox is restricting this account";
 const PASSWORD_REQUIRED = "IMPORT_PASSWORD_REQUIRED";
 const PASSWORD_INCORRECT = "import password is incorrect";
@@ -89,6 +97,8 @@ export function ImportDialog({ open, onClose, defaultTab = "cookie" }: ImportDia
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  /** Segundos que faltam para o próximo login da importação `usuário:senha`. */
+  const [waitLeft, setWaitLeft] = useState<number | null>(null);
 
   const fileInput = useRef<HTMLInputElement | null>(null);
   // Cada abertura/troca de aba abre uma "geração": uma importação que ficou
@@ -104,6 +114,7 @@ export function ImportDialog({ open, onClose, defaultTab = "cookie" }: ImportDia
     setFileName("");
     setBusy(false);
     setDragging(false);
+    setWaitLeft(null);
   };
 
   useEffect(() => {
@@ -138,6 +149,16 @@ export function ImportDialog({ open, onClose, defaultTab = "cookie" }: ImportDia
   };
 
   type Run = ReturnType<typeof startRun>;
+
+  /** A pausa entre dois logins, com a contagem regressiva na tela. */
+  async function pauseBetweenLogins(run: Run) {
+    const seconds = IMPORT_PAUSE_SECONDS.value ?? USERPASS_PAUSE_SECONDS;
+    for (let left = seconds; left > 0; left--) {
+      if (run.alive()) setWaitLeft(left);
+      await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+    }
+    if (run.alive()) setWaitLeft(null);
+  }
 
   /** O caminho único do cookie: validar, conferir se já existe, adicionar. */
   async function importCookie(request: CookieRequest, known: Set<number>, run: Run) {
@@ -227,6 +248,7 @@ export function ImportDialog({ open, onClose, defaultTab = "cookie" }: ImportDia
     const known = knownIds();
     setBusy(true);
     setResults([]);
+    let loggedInOnce = false;
     for (let i = 0; i < lines.length; i++) {
       run.progress(i + 1, lines.length);
       const rawLine = lines[i];
@@ -235,6 +257,9 @@ export function ImportDialog({ open, onClose, defaultTab = "cookie" }: ImportDia
         // A linha já traz a sessão: nada de navegador.
         await importCookie(requestFrom(parsed, i + 1), known, run);
       } else if (parsed.kind === "userpass") {
+        // Logins seguidos demais trancam contas: pausa sorteada entre um e outro.
+        if (loggedInOnce) await pauseBetweenLogins(run);
+        loggedInOnce = true;
         try {
           const info = await invoke<{ user_id: number; name: string }>("import_userpass", {
             username: parsed.username,
@@ -429,7 +454,9 @@ export function ImportDialog({ open, onClose, defaultTab = "cookie" }: ImportDia
 
   const footerStart = progress ? (
     <span role="status" className="text-[12px] theme-muted">
-      {t("Importing {{current}}/{{total}}...", { current: progress.current, total: progress.total })}
+      {waitLeft !== null
+        ? t("Next account in {{seconds}} s", { seconds: waitLeft })
+        : t("Importing {{current}}/{{total}}...", { current: progress.current, total: progress.total })}
     </span>
   ) : undefined;
 

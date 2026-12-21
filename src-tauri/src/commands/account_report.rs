@@ -135,7 +135,9 @@ where
 }
 
 /// Monta o relatório. `fresh = false` aproveita as leituras de moderação e
-/// Account status ainda no cache (abrir o painel); o botão manda `true`.
+/// Account status ainda no cache (o painel que remonta no meio de uma
+/// conferência); o botão manda `true`. Desde 21/12/2026 abrir o painel sem
+/// relatório guardado não chama isto: espera o botão.
 async fn build_account_report(
     state: &AccountStore,
     app: Option<&tauri::AppHandle>,

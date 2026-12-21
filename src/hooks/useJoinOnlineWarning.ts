@@ -10,21 +10,19 @@ import { useStore } from "../store";
  *
  * Joining with an account that already has a Roblox session open (in a game,
  * in Studio, or just on the website) can kick that session out. The check
- * reads presence (`get_presence`), lists the accounts at risk by name, and lets
- * the person continue, cancel, or turn the warning off for good
- * (`General.WarnOnOnlineJoin = "false"`).
+ * lists the accounts at risk by name, and lets the person continue, cancel, or
+ * turn the warning off for good (`General.WarnOnOnlineJoin = "false"`).
  *
- * It never blocks a join by itself: when presence cannot be read the join goes
- * through, unless the app already knows from its own tracking that one of the
- * accounts is playing (`knownInGame`).
+ * Since 3.3.1 it knows only what the app itself sees on this PC (`knownInGame`,
+ * from its own client tracking) and **never asks Roblox** (no `get_presence`,
+ * so no request with an account's cookie on every Play). An account that is
+ * online somewhere else is no longer detected. It never blocks a join by itself.
  *
  * The phrases below are catalog keys written as plain string literals with
  * `{{placeholders}}` — the key extractor skips template literals, and a phrase
  * built with one would never be translated.
  */
 
-/** How many user ids one `get_presence` call takes. */
-const PRESENCE_BATCH = 100;
 /** How many "name (state)" items the several-accounts question spells out. */
 const NAMED_IN_LIST = 4;
 
@@ -34,39 +32,6 @@ export function presenceLabelKey(type: number): string {
   if (type === 2) return "In Game";
   if (type === 1) return "Online";
   return "Offline";
-}
-
-/**
- * The Webview tab keeps its account signed in on roblox.com, which Roblox
- * reports as "Online". That is not a game session, so it is not a reason to
- * warn: drops the website presence (type 1) of those ids. Mutates `presence`.
- */
-export function dropWebviewPresence(presence: Map<number, number>, webviewIds: number[]): void {
-  for (const id of webviewIds) {
-    if (presence.get(id) === 1) presence.delete(id);
-  }
-}
-
-type PresenceRow = {
-  userId?: number;
-  user_id?: number;
-  userPresenceType?: number;
-  user_presence_type?: number;
-};
-
-/** Presence of every id, in batches; throws when a batch fails. */
-async function fetchPresence(ids: number[]): Promise<Map<number, number>> {
-  const presence = new Map<number, number>();
-  for (let start = 0; start < ids.length; start += PRESENCE_BATCH) {
-    const batch = ids.slice(start, start + PRESENCE_BATCH);
-    const rows = await invoke<PresenceRow[] | null>("get_presence", { userIds: batch });
-    for (const row of rows ?? []) {
-      const id = row.userId ?? row.user_id;
-      if (typeof id !== "number") continue;
-      presence.set(id, row.userPresenceType ?? row.user_presence_type ?? 0);
-    }
-  }
-  return presence;
 }
 
 export function useJoinOnlineWarning() {
@@ -79,27 +44,11 @@ export function useJoinOnlineWarning() {
       if (store.settings?.General?.WarnOnOnlineJoin === "false") return true;
 
       const ids = [...new Set(userIds)];
-      let presence: Map<number, number>;
-      try {
-        presence = await fetchPresence(ids);
-      } catch {
-        // Presence is down: only what the app itself knows can still warn.
-        if (knownInGame.length === 0) return true;
-        presence = new Map();
-      }
-
-      for (const id of knownInGame) {
-        if (ids.includes(id) && (presence.get(id) ?? 0) < 2) presence.set(id, 2);
-      }
-
-      if (ids.some((id) => presence.get(id) === 1)) {
-        let webviewIds: number[] = [];
-        try {
-          webviewIds = (await invoke<number[] | null>("roblox_web_site_presence")) ?? [];
-        } catch {
-          webviewIds = [];
-        }
-        dropWebviewPresence(presence, webviewIds);
+      // Only what this PC knows: an account the app itself has in a game (the
+      // caller's list, plus every client the app tracks here).
+      const presence = new Map<number, number>();
+      for (const id of [...knownInGame, ...store.launchedByProgram]) {
+        if (ids.includes(id)) presence.set(id, 2);
       }
 
       const atRisk = ids
