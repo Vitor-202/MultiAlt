@@ -91,6 +91,151 @@ fn is_roblox_player_exe(path: &std::path::Path) -> bool {
         .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(ROBLOX_PLAYER_EXE_NAME))
 }
 
+// ── abrir pelo bootstrapper padrão ───────────────────────────────────────────
+
+/// Os exes do próprio Roblox: um handler que aponta para eles não é bootstrapper.
+const ROBLOX_OWN_EXE_NAMES: [&str; 3] = [ROBLOX_PLAYER_EXE_NAME, "RobloxPlayerLauncher.exe", "RobloxPlayerInstaller.exe"];
+
+/// Os argumentos do comando do handler (o que vem depois do exe), com a URL no
+/// lugar do `%1`. Sem `%1`, a URL vai no fim.
+fn handler_arguments(command: &str, url: &str) -> Vec<String> {
+    let Some((_, end, quoted)) = handler_exe_span(command) else {
+        return Vec::new();
+    };
+    let tail = &command[end + usize::from(quoted)..];
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let (mut in_quotes, mut started) = (false, false);
+    for c in tail.chars() {
+        match c {
+            '"' => {
+                in_quotes = !in_quotes;
+                started = true;
+            }
+            c if c.is_whitespace() && !in_quotes => {
+                if started {
+                    args.push(std::mem::take(&mut current));
+                    started = false;
+                }
+            }
+            c => {
+                current.push(c);
+                started = true;
+            }
+        }
+    }
+    if started {
+        args.push(current);
+    }
+    let mut placed = false;
+    for arg in &mut args {
+        if arg.contains("%1") {
+            *arg = arg.replace("%1", url);
+            placed = true;
+        }
+    }
+    if !placed {
+        args.push(url.to_string());
+    }
+    args
+}
+
+/// O bootstrapper (Fishstrap, Bloxstrap...) que um comando de handler abre.
+/// `None` = o comando abre o próprio Roblox, ou não tem exe legível.
+fn bootstrapper_of_command(command: &str) -> Option<PathBuf> {
+    let exe = handler_exe_path(command)?;
+    // `rsplit` e não `file_name()`: o comando do registro sempre usa `\`.
+    let text = exe.to_string_lossy().into_owned();
+    let name = text.rsplit(['\\', '/']).next().unwrap_or_default();
+    let own = name.is_empty() || ROBLOX_OWN_EXE_NAMES.iter().any(|known| known.eq_ignore_ascii_case(name));
+    (!own).then_some(exe)
+}
+
+/// O bootstrapper padrão do Windows (dono do `roblox-player:`) e o comando
+/// dele. `None` = não há, ou o exe sumiu.
+fn default_bootstrapper() -> Option<(PathBuf, String)> {
+    let entry = live_handler_registry()
+        .entries()
+        .into_iter()
+        .find(|entry| entry.key == HANDLER_COMMAND_KEYS[0])?;
+    let exe = bootstrapper_of_command(&entry.command)?;
+    exe.is_file().then_some((exe, entry.command))
+}
+
+/// `General.LaunchThroughBootstrapper`, relida antes de cada launch.
+static LAUNCH_THROUGH_BOOTSTRAPPER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_launch_through_bootstrapper(on: bool) {
+    LAUNCH_THROUGH_BOOTSTRAPPER.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// O que o launch faz com "abrir pelo bootstrapper padrão".
+#[derive(Debug, PartialEq, Eq)]
+pub enum BootstrapperLaunch {
+    /// Opção desligada: o app abre o `RobloxPlayerBeta.exe` ele mesmo.
+    Off,
+    /// O exe do bootstrapper que vai abrir o jogo.
+    Through(PathBuf),
+    /// Ligada, mas o Windows não tem bootstrapper: abre como sempre.
+    NoneInstalled,
+}
+
+pub fn bootstrapper_launch() -> BootstrapperLaunch {
+    if !LAUNCH_THROUGH_BOOTSTRAPPER.load(std::sync::atomic::Ordering::SeqCst) {
+        return BootstrapperLaunch::Off;
+    }
+    match default_bootstrapper() {
+        Some((exe, _)) => BootstrapperLaunch::Through(exe),
+        None => BootstrapperLaunch::NoneInstalled,
+    }
+}
+
+/// Entrega a URL ao bootstrapper padrão, como o Play do site. `None` = opção
+/// desligada ou sem bootstrapper: quem chama segue o caminho normal.
+fn launch_through_bootstrapper(url: &str) -> Option<Result<(), String>> {
+    if !LAUNCH_THROUGH_BOOTSTRAPPER.load(std::sync::atomic::Ordering::SeqCst) {
+        return None;
+    }
+    let (exe, command) = default_bootstrapper()?;
+    let mut process = std::process::Command::new(&exe);
+    process.args(handler_arguments(&command, url));
+    if let Some(folder) = exe.parent() {
+        process.current_dir(folder);
+    }
+    Some(
+        process
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Failed to launch {}: {}", exe.display(), e)),
+    )
+}
+
+#[cfg(test)]
+mod default_bootstrapper_tests {
+    use super::*;
+
+    #[test]
+    fn the_url_takes_the_place_of_the_parameter() {
+        let command = r#""D:\Blox\Fishtrap\Fishstrap.exe" -player "%1""#;
+        assert_eq!(handler_arguments(command, "roblox-player:1+a"), ["-player", "roblox-player:1+a"]);
+        assert_eq!(bootstrapper_of_command(command), Some(PathBuf::from(r"D:\Blox\Fishtrap\Fishstrap.exe")));
+    }
+
+    #[test]
+    fn a_command_without_quotes_or_parameter_still_gets_the_url() {
+        assert_eq!(handler_arguments(r"C:\A\Bloxstrap.exe -player %1", "u"), ["-player", "u"]);
+        assert_eq!(handler_arguments(r#""C:\A B\Strap.exe""#, "u"), ["u"]);
+    }
+
+    #[test]
+    fn robloxs_own_programs_are_not_a_bootstrapper() {
+        for name in ["RobloxPlayerBeta.exe", "robloxplayerlauncher.exe", "RobloxPlayerInstaller.exe"] {
+            assert_eq!(bootstrapper_of_command(&format!(r#""C:\R\{name}" %1"#)), None);
+        }
+        assert_eq!(bootstrapper_of_command(""), None);
+    }
+}
+
 // ── decisões ─────────────────────────────────────────────────────────────────
 
 /// O que fazer antes de apagar um lote de pastas de versão.

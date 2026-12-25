@@ -1,6 +1,7 @@
 import type { UseSettingsReturn } from "../../../hooks/useSettings";
 import { Select } from "../../ui/Select";
 import { TextField } from "../../ui/TextField";
+import { Toggle } from "../../ui/Toggle";
 import { useTr } from "../../../i18n/text";
 import { SettingRow } from "../settingsLayout";
 
@@ -31,6 +32,13 @@ export function BootstrapperBuildSetting({ s }: { s: UseSettingsReturn }) {
   const buildSource = BUILD_SOURCE_OPTIONS.some((o) => o.value === savedSource) ? savedSource : "";
   return (
     <>
+      {/* `General.LaunchThroughBootstrapper` (platform/windows/protocol_handler.rs). */}
+      <Toggle
+        checked={s.get("General", "LaunchThroughBootstrapper", "false") === "true"}
+        onChange={(on) => s.setBool("General", "LaunchThroughBootstrapper", on)}
+        label="Launch through the default bootstrapper"
+        description="Opens accounts with the bootstrapper Windows uses for Roblox (Fishstrap, Bloxstrap...), with its own screen, updates and integrations. If it updates Roblox, it can close the clients already open."
+      />
       <SettingRow
         label={t("Roblox build")}
         description={t(

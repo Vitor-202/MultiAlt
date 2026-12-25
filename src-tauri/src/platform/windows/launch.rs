@@ -191,7 +191,13 @@ static CHANNEL_LOOKUP_FAILED_AT: LazyLock<Mutex<HashMap<String, std::time::Insta
 ///
 /// O handler do protocolo só entra como último recurso: nenhuma build de
 /// produção instalada **e** o download falhou (ver `plan_production_build`).
+///
+/// Com `General.LaunchThroughBootstrapper` ligada, quem abre é o bootstrapper
+/// padrão do Windows, e nada abaixo roda (sem bootstrapper, segue o normal).
 pub async fn launch_url(url: &str) -> Result<(), String> {
+    if let Some(result) = launch_through_bootstrapper(url) {
+        return result;
+    }
     if let Some(player_exe) = ensure_player_exe_for_channel(PRODUCTION_CHANNEL).await {
         std::process::Command::new(&player_exe)
             .arg(url)

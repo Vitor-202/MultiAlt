@@ -188,7 +188,7 @@ async fn launch(ctx: &Ctx, account: &Account, request: LaunchRequest) -> Result<
     };
     opened.map_err(|e| Answer::server_error(format!("Failed to launch: {e}")))?;
 
-    if let Some(pid) = crate::wait_for_new_roblox_pid(&pids_before, Duration::from_secs(12)).await {
+    if let Some(pid) = crate::wait_for_new_roblox_pid(&pids_before, Duration::from_secs(crate::client_start_wait_seconds())).await {
         crate::remember_browser_tracker_id(accounts, user_id, &browser_tracker);
         tracker.track(user_id, pid, browser_tracker.clone());
         crate::arm_recording_after_launch(user_id, chrono::Utc::now().timestamp_millis());

@@ -18,6 +18,7 @@
       "AskEnableMultiRbx",
       "RobloxBuildSource",
       "RobloxBuildSourcePath",
+      "LaunchThroughBootstrapper",
       "ReserveSingletonEvent",
       "ShuffleJobId",
       "DisableAgingAlert",

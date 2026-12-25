@@ -145,8 +145,18 @@ fn pid_wait_seconds(isolation_wipes_install: bool) -> u64 {
     if isolation_wipes_install {
         180
     } else {
-        12
+        client_start_wait_seconds()
     }
+}
+
+/// O prazo normal para o cliente aparecer. O bootstrapper mostra a tela dele e
+/// pode atualizar o Roblox antes de abrir, então ganha mais tempo.
+pub(crate) fn client_start_wait_seconds() -> u64 {
+    #[cfg(target_os = "windows")]
+    if matches!(platform::windows::bootstrapper_launch(), platform::windows::BootstrapperLaunch::Through(_)) {
+        return 120;
+    }
+    12
 }
 
 /// O erro da conta na fila quando o cliente abriu mas o PID não apareceu a

@@ -552,7 +552,7 @@ async fn launch_account_for_cycle(
     }
     let _ = account_store.mark_used(user_id);
 
-    let Some(pid) = wait_for_new_roblox_pid(&pids_before, Duration::from_secs(12)).await else {
+    let Some(pid) = wait_for_new_roblox_pid(&pids_before, Duration::from_secs(client_start_wait_seconds())).await else {
         return Err("Timed out waiting for Roblox process after launch".to_string());
     };
     // With its build, so the launch queue's version guard sees this client.

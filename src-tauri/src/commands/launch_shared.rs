@@ -2785,6 +2785,9 @@ pub(crate) async fn resolve_client_dir(
     if source != platform::windows::ClientSource::RegistryChannel
         || platform::windows::old_join_folder_is_current(&dir).await
     {
+        if source == platform::windows::ClientSource::Production && log_bootstrapper_launch(app, user_id) {
+            return (use_old_join, dir);
+        }
         let bootstrapper = if source == platform::windows::ClientSource::Production {
             log_bootstrapper_use(app, user_id, &dir)
         } else {
@@ -2807,6 +2810,34 @@ pub(crate) async fn resolve_client_dir(
     let bootstrapper = log_bootstrapper_use(app, user_id, &dir);
     emit_launch_log(app, user_id, "info", "version", client_folder_line(None, &dir, bootstrapper.as_deref()));
     (false, dir)
+}
+
+/// Console da conta: "abrir pelo bootstrapper padrão". `true` = quem abre é ele.
+#[cfg(target_os = "windows")]
+fn log_bootstrapper_launch(app: &tauri::AppHandle, user_id: i64) -> bool {
+    match platform::windows::bootstrapper_launch() {
+        platform::windows::BootstrapperLaunch::Off => false,
+        platform::windows::BootstrapperLaunch::Through(exe) => {
+            emit_launch_log(
+                app,
+                user_id,
+                "info",
+                "version",
+                log_msg!("Opening Roblox through the default bootstrapper: {{path}}", path = exe.display().to_string()),
+            );
+            true
+        }
+        platform::windows::BootstrapperLaunch::NoneInstalled => {
+            emit_launch_log(
+                app,
+                user_id,
+                "warn",
+                "version",
+                log_msg!("No default bootstrapper was found on this PC, so this account opens with Roblox directly."),
+            );
+            false
+        }
+    }
 }
 
 /// A linha que todo launch escreve no Console: a versão e a pasta de onde o cliente abriu (catálogo, Roblox ou
@@ -2844,6 +2875,7 @@ fn client_folder_line(version_id: Option<&str>, dir: &str, bootstrapper: Option<
 /// em todo launch (avulso, fila, Auto Rejoin, web server).
 #[cfg(target_os = "windows")]
 pub(crate) fn apply_roblox_build_source(settings: &SettingsStore) {
+    platform::windows::set_launch_through_bootstrapper(settings.get_bool("General", "LaunchThroughBootstrapper"));
     // Nas duas builds (voltou a ser grátis em 12/11/2026). Pasta do bootstrapper
     // que sumiu, ou sem a build atual, cai na build oficial em silêncio
     // (`resolve_client_dir`; regra nº 1: nunca recusa).
